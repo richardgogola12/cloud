@@ -39,7 +39,19 @@ function sniff_heic(string $path): ?string {
 /** Server vie HEIC sám (Imagick s libheif)? Inak náhľad vyrobí prehliadač. */
 function heic_server(): bool {
     static $ok = null;
-    if ($ok === null) { $ok = false; try { $ok = class_exists('Imagick') && in_array('HEIC', \Imagick::queryFormats('HEIC'), true); } catch (Throwable $e) {} }
+    if ($ok !== null) return $ok;
+    if (!class_exists('Imagick')) return $ok = false;
+    // Imagick často HEIC uvádza, ale bez dekodéra HEVC ho neotvorí – preto skúška na malej fotke (výsledok sa pamätá 7 dní)
+    $c = (string)setting('heic_server', '');
+    if (preg_match('/^([01]):(\d+)$/', $c, $m) && time() - (int)$m[2] < 7 * 86400) return $ok = $m[1] === '1';
+    $ok = false;
+    try {
+        if (in_array('HEIC', \Imagick::queryFormats('HEIC'), true)) {
+            $im = new \Imagick(); $im->readImageBlob((string)file_get_contents(__DIR__ . '/heic-test.heic'));
+            $ok = $im->getImageWidth() === 64 && $im->getImageHeight() === 48; $im->clear();
+        }
+    } catch (Throwable $e) { $ok = false; }
+    try { setting_set('heic_server', ($ok ? '1' : '0') . ':' . time()); } catch (Throwable $e) {}
     return $ok;
 }
 /** EXIF z HEIC/HEIF (položka „Exif“ v boxe meta) – prečíta ho exif_read_data ako TIFF. */

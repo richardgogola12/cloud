@@ -727,7 +727,7 @@ try {
     /* náhľad videa vyrobený v prehliadači (server nemá ffmpeg / nesmie spúšťať programy) */
     case 'thumb_put': {
         $a = need(file_access($uid, (int)($_POST['id'] ?? 0)), 'edit'); $f = $a['row'];
-        if (video_thumb_missing($f) === null) throw new RuntimeException('Tento súbor náhľad od prehliadača nepotrebuje.');
+        if (video_thumb_missing($f) === null && !is_heic((string)$f['mime'], (string)$f['name'])) throw new RuntimeException('Tento súbor náhľad od prehliadača nepotrebuje.');
         $up = $_FILES['image'] ?? null;
         if (!$up || ($up['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file($up['tmp_name']) || filesize($up['tmp_name']) > 2 * 1024 * 1024) throw new RuntimeException('Náhľad sa nepodarilo odoslať.');
         $info = @getimagesize($up['tmp_name']);

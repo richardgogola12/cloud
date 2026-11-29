@@ -475,7 +475,13 @@
   const hasThumb = (it) => it.type === 'f' && it.thumb && !it.deleted;
   // načítanie miniatúry: kým nepríde, bliká sivá plocha (thumb-loading)
   window.thumbOk = (img) => { img.classList.add('ok'); img.parentNode && img.parentNode.classList.remove('thumb-loading'); };
-  window.thumbErr = (img, cls) => { const p = img.parentNode; if (p) p.classList.remove('thumb-loading'); img.replaceWith(Object.assign(document.createElement('i'), { className: 'bi ' + cls })); };
+  window.thumbErr = (img, cls) => {
+    const p = img.parentNode; if (p) p.classList.remove('thumb-loading');
+    // HEIC: server náhľad nemá (alebo ho nevedel vyrobiť) – urobí ho prehliadač
+    const el = img.closest('[data-key]'), it = el && byKey(el.dataset.key);
+    if (it && CloudHeic.isHeic(it) && !bgTried.has(it.id) && (PERM[it.perm] || 3) >= 2) { bgTried.add(it.id); it.thumb = false; bgQueue(() => heicThumb(it)); }
+    img.replaceWith(Object.assign(document.createElement('i'), { className: 'bi ' + cls }));
+  };
   function thumbHtml(it, big) {
     const [ic, cls] = fileIcon(it);
     if (it.type === 'f' && it.thumb && !it.deleted) return '<img loading="lazy" src="' + base + 'api.php?action=thumb&id=' + it.id + '&v=' + encodeURIComponent(it.updated || '') + '" alt="" onload="thumbOk(this)" onerror="thumbErr(this,\'' + ic + ' ' + cls + '\')">';
@@ -807,7 +813,7 @@
       const fd = new FormData(); fd.append('id', it.id); fd.append('image', blob, 'nahlad.jpg');
       const r = await api('api.php?action=thumb_put', fd);
       if (r.ok) { it.thumb = true; it.vthumb = false; bgDirty = true; lcMem.clear?.(); }
-    } catch (e) { /* poškodený alebo nepodporovaný súbor – zostane ikona */ }
+    } catch (e) { console.warn('HEIC náhľad', it.name, e); /* poškodený alebo nepodporovaný súbor – zostane ikona */ }
   }
   async function heicJpg(it) { // stiahnuť HEIC ako JPG (napr. pre Windows alebo staršie zariadenia)
     toast('Prevádzam ' + it.name + ' na JPG…', 'info');

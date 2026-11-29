@@ -61,6 +61,22 @@ jobs:
           npx playwright install --with-deps chromium > /dev/null
           node screens.mjs
 
+      - name: Skutočné fotky HEIC (iPhone, Samsung, vzorky)
+        if: always()
+        run: |
+          mkdir -p /tmp/heic; cp tests/fixtures/foto.heic /tmp/heic/vlastna.heic
+          get() { curl -fsSL --retry 2 -o "/tmp/heic/$1" "$2" || echo "  (vzorku $1 sa nepodarilo stiahnuť)"; }
+          get libheif-example.heic https://raw.githubusercontent.com/strukturag/libheif/master/examples/example.heic
+          get nokia-autumn.heic https://raw.githubusercontent.com/nokiatech/heif/gh-pages/content/images/autumn_1440x960.heic
+          get nokia-grid.heic https://raw.githubusercontent.com/nokiatech/heif/gh-pages/content/images/grid_960x640.heic
+          get iphone-1.heic https://raw.githubusercontent.com/catdad-experiments/heic-convert/master/test/0001.heic
+          get iphone-2.heic https://raw.githubusercontent.com/catdad-experiments/heic-convert/master/test/0002.heic
+          get iphone-3.heic https://raw.githubusercontent.com/alexcorvi/heic2any/master/demo/1.heic
+          find /tmp/heic -size -1k -delete
+          ls -la /tmp/heic
+          php tests/heic-check.php /tmp/heic
+          cd tests && node heic-check.mjs /tmp/heic
+
       - name: Snímky do príručky (ukážkové dáta)
         if: always()
         run: |
