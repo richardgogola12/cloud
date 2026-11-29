@@ -805,7 +805,7 @@ function make_video_thumb(string $src, string $dst, int $max): bool {
     return false;
 }
 function make_thumb(string $src, string $dst, int $max): bool {
-    if (is_file($src) && heic_server() && sniff_heic($src)) { // HEIC cez Imagick, ak ho hosting má
+    if (is_file($src) && sniff_heic($src) && heic_server()) { // HEIC cez Imagick, ak ho hosting má
         try { $im = new \Imagick($src); $im->autoOrient(); $im->thumbnailImage($max, $max, true); $im->setImageFormat('jpeg'); $im->setImageCompressionQuality(80); $ok = $im->writeImage($dst); $im->clear(); return $ok; } catch (Throwable $e) { return false; }
     }
     if (!function_exists('imagecreatefromstring') || !is_file($src) || filesize($src) > 40 * 1024 * 1024) return false;
