@@ -39,8 +39,10 @@ get docx@9.8.1/dist/index.iife.js                             docx/docx.js
 get pdfjs-dist@3.11.174/legacy/build/pdf.min.js               pdfjs/pdf.min.js
 get pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js        pdfjs/pdf.worker.min.js
 # HEIC/HEIF fotky (iPhone) – dekóder libheif skompilovaný do WebAssembly; prehliadače okrem Safari HEIC nevedia
-npmget libheif-js@1 . libheif
-ls -laR "$D/libheif" | head -80
+npmget libheif-js@1.23.5 . libheif
+# stačí balík s WebAssembly vnútri (načíta sa iba pri fotke HEIC, v samostatnom vlákne)
+find "$D/libheif" -mindepth 1 -maxdepth 1 ! -name libheif-wasm ! -name LICENSE -exec rm -rf {} +
+find "$D/libheif/libheif-wasm" -mindepth 1 ! -name libheif-bundle.js ! -name LICENSE -exec rm -rf {} +
 # zdrojové mapy nepotrebujeme (prehliadač by ich zbytočne hľadal)
 find "$D" -name '*.css' -o -name '*.js' | xargs sed -i -E 's#/\*\# sourceMappingURL=[^*]*\*/##; s#//\# sourceMappingURL=.*$##'
 echo "Hotovo: $D"

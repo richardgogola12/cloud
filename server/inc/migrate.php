@@ -3,7 +3,7 @@ declare(strict_types=1);
 /* ------------------------------------------------------------------
  *  Automatické migrácie databázy (spúšťajú sa samé pri prvej požiadavke)
  * ------------------------------------------------------------------ */
-const SCHEMA_VERSION = 23;
+const SCHEMA_VERSION = 24;
 
 function col_exists(string $table, string $col): bool {
     return (bool)q('SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', [$table, $col])->fetchColumn();
@@ -43,6 +43,7 @@ function migrate(): void {
         if ($v < 21) migrate_v21();
         if ($v < 22) migrate_v22();
         if ($v < 23) migrate_v23();
+        if ($v < 24) migrate_v24();
         setting_set('schema_version', (string)SCHEMA_VERSION);
     } finally {
         if ($fp) { flock($fp, LOCK_UN); fclose($fp); }
@@ -478,4 +479,9 @@ function migrate_v22(): void {
 function migrate_v23(): void {
     add_col(P . 'uploads', 'fkey', 'CHAR(40) NULL');
     if (!idx_exists(P . 'uploads', 'idx_cloud_uploads_fkey')) db()->exec('CREATE INDEX idx_cloud_uploads_fkey ON ' . P . 'uploads (user_id, fkey)');
+}
+
+/* v24: fotky HEIC/HEIF uložené so všeobecným typom (staršie libmagic) dostanú správny typ, aby sa zobrazovali ako fotky */
+function migrate_v24(): void {
+    db()->exec('UPDATE ' . P . "files SET mime = 'image/heic' WHERE mime IN ('application/octet-stream', 'video/quicktime', 'application/x-iso9660-image') AND (LOWER(name) LIKE '%.heic' OR LOWER(name) LIKE '%.heif' OR LOWER(name) LIKE '%.hif')");
 }

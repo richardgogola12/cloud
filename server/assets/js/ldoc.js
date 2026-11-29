@@ -165,6 +165,7 @@
   }
   GD.save = save;
   function saveBlob(blob, nm) {
+    const sv = (window.cloudSaveBlob || (window.parent !== window && window.parent.cloudSaveBlob)); if (sv) { sv(blob, nm); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nm; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }

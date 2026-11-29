@@ -343,7 +343,7 @@
     M.querySelectorAll('[data-ratio]').forEach(b => b.classList.toggle('active', String(E.s.ratio) === b.dataset.ratio));
     M.querySelectorAll('.ie-filter').forEach(b => b.classList.toggle('active', b.dataset.filter === E.s.filter));
     M.querySelector('[data-q]').value = E.s.quality; M.querySelector('[data-val="q"]').textContent = E.s.quality + ' %';
-    M.querySelector('.ie-qual').classList.toggle('d-none', !/jpe?g|webp/.test(E.mime) || needsAlpha());
+    M.querySelector('.ie-qual').classList.toggle('d-none', !/jpe?g|webp|hei[cf]/.test(E.mime) || needsAlpha());
     const changed = JSON.stringify(E.s) !== JSON.stringify(fresh());
     M.querySelector('[data-ie="reset"]').disabled = !changed;
     M.querySelector('[data-ie="undo"]').disabled = E.hi <= 0;
@@ -458,7 +458,8 @@
     const img = new Image();
     img.decoding = 'async';
     try {
-      const blob = await (await fetch(o.url, { credentials: 'same-origin', cache: 'no-store' })).blob();
+      let blob = await (await fetch(o.url, { credentials: 'same-origin', cache: 'no-store' })).blob();
+      if (window.CloudHeic && CloudHeic.isHeic(it)) { blob = await CloudHeic.toBlob(blob, { type: 'image/png' }); E.mime = 'image/heic'; } // HEIC → upraví sa a uloží ako JPG
       E.blobUrl = URL.createObjectURL(blob);
       img.src = E.blobUrl;
       await img.decode();
@@ -487,6 +488,7 @@
     if (/png/.test(E.mime)) return ['image/png', 'png'];
     if (/webp/.test(E.mime)) return ['image/webp', 'webp'];
     if (needsAlpha()) return ['image/png', 'png']; // priehľadné okolie – JPEG priehľadnosť nevie
+    if (/hei[cf]/.test(E.mime)) return ['image/jpeg', 'jpg']; // HEIC sa v prehliadači uložiť nedá – kópia .jpg
     if (/jpe?g/.test(E.mime)) return ['image/jpeg', 'jpg'];
     return ['image/png', 'png']; // gif, bmp → png (ako kópia)
   }
@@ -515,9 +517,7 @@
     finally { M.classList.remove('loading'); }
   }
   async function download() {
-    const b = await blob(), a = document.createElement('a');
-    a.href = URL.createObjectURL(b); a.download = E.it.name.replace(/\.[^.]+$/, '') + ' (upravené).' + outType()[1];
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    await cloudSaveBlob(await blob(), E.it.name.replace(/\.[^.]+$/, '') + ' (upravené).' + outType()[1]);
   }
   async function close(force) {
     if (!force && JSON.stringify(E.s) !== JSON.stringify(fresh())) {
@@ -751,6 +751,6 @@
   }
   function outSizeNoResize() { const k = E.s.outW; E.s.outW = 0; const r = outSize(); E.s.outW = k; return r; }
 
-  const canEdit = (it) => it && it.type === 'f' && /^image\/(jpeg|png|webp|gif|bmp)$/.test(it.mime || '');
+  const canEdit = (it) => it && it.type === 'f' && (/^image\/(jpeg|png|webp|gif|bmp)$/.test(it.mime || '') || !!(window.CloudHeic && CloudHeic.isHeic(it)));
   window.CloudImageEditor = { open, canEdit };
 })();

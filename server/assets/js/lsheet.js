@@ -215,6 +215,7 @@
   async function download(type) {
     const blob = await build(type);
     const nm = (S.saveAs || S.name).replace(/\.[^.]+$/, '') + '.' + type;
+    const sv = (window.cloudSaveBlob || (window.parent !== window && window.parent.cloudSaveBlob)); if (sv) { sv(blob, nm); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nm; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }

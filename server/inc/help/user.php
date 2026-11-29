@@ -222,7 +222,7 @@ Starý formát .doc treba najprv uložiť ako .docx. Úpravy v rovnakom čase od
 
 <?= h2('obrazky', 'bi-magic', 'Úprava fotiek') ?>
 <?= fig('u-obrazok', 'Editor obrázkov: orezanie s pomerom strán 16:9.') ?>
-<p>Fotky a obrázky (<b>JPG, PNG, WebP</b>, aj GIF a BMP) upravíš priamo v Cloude: v náhľade fotky klikni na <b>Upraviť</b> alebo v ponuke súboru vyber <b>Upraviť</b>.</p>
+<p>Fotky a obrázky (<b>JPG, PNG, WebP, HEIC</b>, aj GIF a BMP) upravíš priamo v Cloude: v náhľade fotky klikni na <b>Upraviť</b> alebo v ponuke súboru vyber <b>Upraviť</b>.</p>
 <ul>
   <li><b>Orezať</b> – potiahni rohy alebo strany rámčeka, celý rámček posunieš ťahaním. Pomer strán: voľne, pôvodný, 1:1 (štvorec), 4:3, 3:4, 16:9, 9:16, 3:2.</li>
   <li><b>Otočiť</b> doľava / doprava o 90°, <b>zrkadliť</b> vodorovne alebo hore-dole a <b>vyrovnať</b> šikmý horizont posuvníkom (±45°).</li>
@@ -328,6 +328,17 @@ Na hostingu, kde server nemá program na čítanie PDF, text z PDF vytiahne tvoj
 <?= fig('u-fotky', 'Sekcia Fotky – všetky obrázky a videá podľa dátumu odfotenia.') ?>
 <p><b>Fotky</b> zhromaždia všetky obrázky a videá zo všetkých zložiek a zoradia ich podľa dátumu odfotenia (z fotoaparátu),
 rozdelené po mesiacoch. Hore sú karty <b>Fotky</b> a <b>Albumy</b>; vpravo prepínaš zobrazenie <i>fotky / mriežka / zoznam</i> a zoradenie.</p>
+<h3 id="heic">Fotky z iPhonu (HEIC)</h3>
+<p>Fotky vo formáte <b>HEIC / HEIF</b> (iPhone, iPad, niektoré Androidy) sa zobrazujú ako ostatné fotky – na webe aj v aplikácii, v každom prehliadači.
+Majú náhľad v zozname aj vo Fotkách, dajú sa prezerať (aj priblížiť), pustiť v prezentácii, nájsť podľa dátumu odfotenia a upravovať.</p>
+<ul>
+  <li><b>Prvé otvorenie</b> zložky s HEIC fotkami môže chvíľu trvať – prehliadač vyrobí náhľady (raz, potom ich má každý).
+    Ak hosting vie HEIC sám (Imagick s libheif), urobí ich server hneď po nahratí.</li>
+  <li><b>Úprava</b> HEIC fotky sa uloží ako <b>kópia vo formáte JPG</b> – originál ostane nezmenený.</li>
+  <li><b>Stiahnuť ako JPG</b> v ponuke súboru (pravé tlačidlo alebo ⋮) – pre Windows alebo zariadenia, ktoré HEIC nevedia otvoriť. V aplikácii sa uloží do priečinka <b>Stiahnuté</b>.</li>
+  <li>Fotky HEIC zdieľané odkazom sa zobrazia aj tomu, kto odkaz dostal.</li>
+</ul>
+<div class="note">Prevod robí tvoj prehliadač alebo aplikácia (dekóder je uložený na tvojom serveri), fotka sa nikam inam neposiela.</div>
 <h3>V tento deň</h3>
 <p>Ak máš fotky z rovnakého dňa v minulých rokoch, nad fotkami sa ukáže pás <b>„V tento deň“</b> – klikni a zaspomínaj si.</p>
 <h3>Albumy</h3>

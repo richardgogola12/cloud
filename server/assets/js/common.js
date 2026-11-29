@@ -388,6 +388,16 @@ window.Cloud = (function () {
   }
   document.addEventListener('cloud-ui', (e) => { if (e.detail.key === 'bnav') document.body.classList.toggle('has-bnav', e.detail.value !== false); });
   window.CloudUI = CloudUI;
+  /** Uloženie súboru vytvoreného v prehliadači (JPG z HEIC, upravená fotka, export z editorov). V aplikácii cez Android – odkazy blob: tam stiahnuť nejde. */
+  window.cloudSaveBlob = async function (blob, name) {
+    if (window.CloudAndroid && typeof CloudAndroid.saveFile === 'function') {
+      const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+      CloudAndroid.saveFile(name, blob.type || 'application/octet-stream', b64);
+      return;
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  };
   window.cloudAppearance = appearance;
 
   return { api, toast, confirm: confirmBox, prompt: promptBox, formatBytes, esc, base, csrf, unlockFolder, ui: CloudUI };

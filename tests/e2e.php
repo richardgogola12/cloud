@@ -1189,6 +1189,23 @@ if (!empty($vl['vthumb'])) {
     ok(!empty($vl2['thumb']) && empty($vl2['vthumb']), 'video má náhľad, prehliadač ho už nerobí');
 } else ok(isset($vl['thumb']), 'server má ffmpeg – náhľady videí robí sám');
 
+section('Fotky HEIC (iPhone)');
+$hres = upload($web, 0, 'IMG_4001.HEIC', file_get_contents(__DIR__ . '/fixtures/foto.heic'));
+$hl = array_values(array_filter($web->api('list', ['view' => 'folder', 'folder' => 0])['items'] ?? [], fn($i) => $i['name'] === 'IMG_4001.HEIC'))[0] ?? [];
+ok(($hl['mime'] ?? '') === 'image/heic', 'HEIC sa rozpozná ako fotka', $hl['mime'] ?? '');
+ok(str_starts_with((string)($hl['taken'] ?? ''), '2024-07-15'), 'dátum snímky z EXIF v HEIC', (string)($hl['taken'] ?? ''));
+ok(!empty($hl['vthumb']) || !empty($hl['thumb']), 'HEIC: náhľad urobí server alebo prehliadač');
+if (!empty($hl['vthumb'])) {
+    $img = tempnam(sys_get_temp_dir(), 'i'); file_put_contents($img, jpeg(64, 48, 7));
+    $j = json_decode($web->req('POST', 'api.php?action=thumb_put', ['ajax' => true, 'multipart' => true, 'form' => ['id' => (string)$hl['id'], 'image' => new CURLFile($img, 'image/jpeg', 't.jpg')]])['body'], true) ?: [];
+    ok(!empty($j['ok']) && $web->get('api.php?action=thumb&id=' . $hl['id'])['code'] === 200, 'náhľad HEIC z prehliadača sa uloží a zobrazí', json_encode($j));
+}
+$ph = $web->api('list', ['view' => 'photos']);
+ok(in_array((int)($hl['id'] ?? 0), array_map('intval', array_column($ph['items'] ?? [], 'id')), true), 'HEIC je vo Fotkách');
+ok(is_file(__DIR__ . '/../server/assets/vendor/libheif/libheif-wasm/libheif-bundle.js'), 'dekóder HEIC je na serveri (nie z cudzieho servera)');
+$ib = $web->get('index.php')['body'];
+ok(str_contains($ib, 'assets/js/heic.js') && str_contains($ib, 'libheif-bundle.js') && str_contains($ib, 'heic-worker.js'), 'stránka má podporu HEIC');
+
 section('Zálohy, limit hostingu, report');
 $r = $web->get('admin.php?tab=backup');
 ok($r['code'] === 200 && str_contains($r['body'], 'Automatická záloha') && str_contains($r['body'], 'Heslo zálohy'), 'admin: karta Zálohy');

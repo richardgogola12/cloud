@@ -797,8 +797,24 @@
   }
   function bgMedia() {
     state.items.filter(it => it.type === 'f' && it.vthumb && !it.deleted && !bgTried.has(it.id) && (PERM[it.perm] || 3) >= 2).slice(0, 40)
-      .forEach(it => { bgTried.add(it.id); bgQueue(() => videoThumb(it)); });
+      .forEach(it => { bgTried.add(it.id); bgQueue(() => CloudHeic.isHeic(it) ? heicThumb(it) : videoThumb(it)); });
     if (Date.now() - bgPdfAt > 120000 && (window.CLOUD_LIB || {}).pdfjs) { bgPdfAt = Date.now(); setTimeout(pdfTexts, 3000); }
+  }
+  async function heicThumb(it) { // miniatúra fotky HEIC (server ju nevie vyrobiť) – raz, potom ju má každý
+    try {
+      if (document.hidden) await new Promise(ok => setTimeout(ok, 3000));
+      const blob = await CloudHeic.toBlob(await CloudHeic.fetchBlob(fileUrl(it.id, true)), { max: 800, quality: 0.85 });
+      const fd = new FormData(); fd.append('id', it.id); fd.append('image', blob, 'nahlad.jpg');
+      const r = await api('api.php?action=thumb_put', fd);
+      if (r.ok) { it.thumb = true; it.vthumb = false; bgDirty = true; lcMem.clear?.(); }
+    } catch (e) { /* poškodený alebo nepodporovaný súbor – zostane ikona */ }
+  }
+  async function heicJpg(it) { // stiahnuť HEIC ako JPG (napr. pre Windows alebo staršie zariadenia)
+    toast('Prevádzam ' + it.name + ' na JPG…', 'info');
+    try {
+      const b = await CloudHeic.toBlob(await CloudHeic.fetchBlob(fileUrl(it.id, true)), { quality: 0.92 });
+      await cloudSaveBlob(b, it.name.replace(/\.[^.]+$/, '') + '.jpg');
+    } catch (e) { toast('Prevod sa nepodaril: ' + e.message, 'danger'); }
   }
   function videoThumb(it) {
     return new Promise((res) => {
@@ -1424,7 +1440,17 @@
       $('#previewEdit').onclick = () => isSheetEditable(it) ? editSheet(it) : isDocEditable(it) ? editDoc(it) : editImage(it);
     }
     bootstrap.Modal.getOrCreateInstance($('#previewModal')).show();
-    if (/^image\/(jpeg|png|gif|webp|bmp)/.test(m)) {
+    if (CloudHeic.isHeic(it)) { // HEIC (iPhone): prehliadač ho nevie, dekóduje sa v samostatnom vlákne
+      body.innerHTML = '<div class="pv-img">' + (it.thumb ? '<img class="pv-low" src="' + base + 'api.php?action=thumb&id=' + it.id + '&v=' + encodeURIComponent(it.updated || '') + '" alt="">' : '')
+        + '<div class="pv-spin spinner-border text-light"></div><img class="pv-full" alt=""></div>';
+      const box = body.firstChild, full = box.querySelector('.pv-full');
+      CloudHeic.objectUrl(u, it.id + '|' + (it.updated || '')).then((src) => {
+        if (!box.isConnected) return;
+        full.onload = () => { box.classList.add('loaded'); pvZoom(box); };
+        full.src = src;
+      }).catch((e) => { if (box.isConnected) { box.classList.add('loaded'); toast('Fotku HEIC sa nepodarilo zobraziť: ' + e.message, 'danger'); } });
+    }
+    else if (/^image\/(jpeg|png|gif|webp|bmp|avif)/.test(m)) {
       // najprv rozmazaná miniatúra + spinner, potom plná fotka
       body.innerHTML = '<div class="pv-img">' + (it.thumb ? '<img class="pv-low" src="' + base + 'api.php?action=thumb&id=' + it.id + '&v=' + encodeURIComponent(it.updated || '') + '" alt="">' : '')
         + '<div class="pv-spin spinner-border text-light"></div><img class="pv-full" src="' + u + '" alt=""></div>';
@@ -1613,7 +1639,7 @@
     const trash = state.view === 'trash';
     const minPerm = items.reduce((m, i) => Math.min(m, PERM[i.perm] || 1), 3);
     const vis = {
-      open: single && !trash, openapp: IN_APP && single && !trash && single.type === 'f', send: IN_APP && single && !trash && single.type === 'f', edit: single && !trash && (isText(single) || isSheetEditable(single) || isDocEditable(single) || CloudImageEditor.canEdit(single)) && minPerm >= 2, download: !trash,
+      open: single && !trash, openapp: IN_APP && single && !trash && single.type === 'f', send: IN_APP && single && !trash && single.type === 'f', edit: single && !trash && (isText(single) || isSheetEditable(single) || isDocEditable(single) || CloudImageEditor.canEdit(single)) && minPerm >= 2, download: !trash, jpg: !trash && !!single && CloudHeic.isHeic(single),
       share: single && !trash && minPerm === 3, rename: single && !trash && minPerm >= 2, move: !trash && minPerm >= 2,
       copy: !trash && !items.some(i => i.type === 'd'), star: !trash && minPerm === 3, versions: single && !trash && single.type === 'f',
       pin: single && !trash && single.type === 'd',
@@ -1642,7 +1668,7 @@
     const a = e.target.closest('[data-ctx]'); if (!a) return;
     e.preventDefault(); hideCtx();
     const it = ctxItems[0], items = ctxItems;
-    ({ open: () => open(it), openapp: () => { location.href = appUrl('open', it); }, send: () => { location.href = appUrl('send', it); }, edit: () => isSheetEditable(it) ? editSheet(it) : isDocEditable(it) ? editDoc(it) : CloudImageEditor.canEdit(it) ? editImage(it) : editText(it), download: () => download(items), share: () => share(it), rename: () => rename(it),
+    ({ open: () => open(it), openapp: () => { location.href = appUrl('open', it); }, send: () => { location.href = appUrl('send', it); }, edit: () => isSheetEditable(it) ? editSheet(it) : isDocEditable(it) ? editDoc(it) : CloudImageEditor.canEdit(it) ? editImage(it) : editText(it), download: () => download(items), jpg: () => heicJpg(it), share: () => share(it), rename: () => rename(it),
        move: () => moveDialog(items, 'move'), copy: () => moveDialog(items, 'copy'), star: () => star(items), versions: () => versions(it), pin: () => togglePin(it),
        info: () => info(it), tags: () => tagsDialog(items), restore: () => restore(items), leave: () => leave(items), delete: () => del(items), purge: () => purge(items),
        albumadd: () => albumAddDialog(items), albumremove: () => albumRemove(items), albumcover: () => albumCover(it),

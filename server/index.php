@@ -3,7 +3,7 @@ require __DIR__ . '/inc/core.php';
 $user = require_login();
 $title = 'Môj disk';
 $active = 'drive';
-$scripts = ['assets/js/passkey.js', 'assets/js/video.js', 'assets/js/sheet.js', 'assets/js/imgedit-shapes.js', 'assets/js/imgedit.js', 'assets/js/drive.js'];
+$scripts = ['assets/js/passkey.js', 'assets/js/video.js', 'assets/js/sheet.js', 'assets/js/heic.js', 'assets/js/imgedit-shapes.js', 'assets/js/imgedit.js', 'assets/js/drive.js'];
 require __DIR__ . '/inc/views/layout_start.php';
 ?>
 <?php if (!empty($_SESSION['offer_passkey'])): ?>
@@ -125,6 +125,7 @@ require __DIR__ . '/inc/views/layout_start.php';
   <li><a class="dropdown-item" href="#" data-ctx="send"><i class="bi bi-send me-2"></i>Poslať…</a></li>
   <li><a class="dropdown-item" href="#" data-ctx="edit"><i class="bi bi-pencil-square me-2"></i>Upraviť</a></li>
   <li><a class="dropdown-item" href="#" data-ctx="download"><i class="bi bi-download me-2"></i>Stiahnuť<span class="kbd-hint d-none d-lg-inline">D</span></a></li>
+  <li><a class="dropdown-item" href="#" data-ctx="jpg"><i class="bi bi-filetype-jpg me-2"></i>Stiahnuť ako JPG</a></li>
   <li><a class="dropdown-item" href="#" data-ctx="share"><i class="bi bi-person-plus me-2"></i>Zdieľať<span class="kbd-hint d-none d-lg-inline">.</span></a></li>
   <li><a class="dropdown-item" href="#" data-ctx="tags"><i class="bi bi-tags me-2"></i>Štítky a farba…</a></li>
   <li data-sep><hr class="dropdown-divider"></li>
@@ -333,6 +334,7 @@ require __DIR__ . '/inc/views/layout_start.php';
     'xlsx' => lib('xlsx/xlsx.full.min.js', 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'),
     'exceljs' => lib('exceljs/exceljs.min.js', 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'),
     'pdfjs' => lib('pdfjs/pdf.min.js', ''), 'pdfjs_worker' => lib('pdfjs/pdf.worker.min.js', ''),
+    'libheif' => lib('libheif/libheif-wasm/libheif-bundle.js', ''), 'heic_worker' => url('assets/js/heic-worker.js?v=' . APP_VERSION),
   ], JSON_UNESCAPED_SLASHES) ?>;
   window.CLOUD_COLS = <?= json_encode(['labels' => LIST_COLUMNS, 'views' => LIST_VIEWS, 'defaults' => DEFAULT_COLUMNS, 'mine' => (object)(user_prefs($user)['columns'] ?? [])], JSON_UNESCAPED_UNICODE) ?>;
 </script>

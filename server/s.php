@@ -192,6 +192,7 @@ require __DIR__ . '/inc/views/head.php';
   <h1 class="h4 fw-bold text-break mb-3"><?= e($root['name']) ?> <span class="fs-6 fw-normal text-body-secondary"><?= format_bytes($root['size']) ?></span></h1>
   <div class="share-preview card-soft">
     <?php if (preg_match('#^image/(jpeg|png|gif|webp|bmp)#', $m)): ?><img src="<?= $u ?>" alt="">
+    <?php elseif (is_heic($m, $root['name'])): ?><img data-heic="<?= $u ?>" alt="" class="share-heic"><div class="text-center py-4 share-heic-wait"><div class="spinner-border text-secondary"></div><p class="small text-body-secondary mt-2 mb-0">Pripravujem fotku HEIC…</p></div>
     <?php elseif (str_starts_with($m, 'video/')): ?><div class="share-video" data-cv-src="<?= $u ?>" data-cv-name="<?= e($root['name']) ?>"><video src="<?= $u ?>" controls playsinline></video></div>
     <?php elseif (str_starts_with($m, 'audio/')): ?><audio src="<?= $u ?>" controls></audio>
     <?php elseif ($m === 'application/pdf'): ?><iframe src="<?= $u ?>" title="PDF"></iframe>
@@ -218,7 +219,7 @@ require __DIR__ . '/inc/views/head.php';
     <?php endforeach; ?>
     <?php foreach ($files as $f): $inl = safe_inline($f['mime']); ?>
       <div class="share-row">
-        <?php if (is_thumbable($f['mime'])): ?><img class="share-thumb" loading="lazy" src="<?= e(url($base . '&thumb=' . $f['id'])) ?>" alt=""><?php else: ?><i class="bi <?= ficon($f['mime'], $f['name']) ?>"></i><?php endif; ?>
+        <?php if (is_thumbable($f['mime']) || video_thumb_missing($f) === false): ?><img class="share-thumb" loading="lazy" src="<?= e(url($base . '&thumb=' . $f['id'])) ?>" alt=""><?php else: ?><i class="bi <?= ficon($f['mime'], $f['name']) ?>"></i><?php endif; ?>
         <span class="text-truncate flex-grow-1"><?= e($f['name']) ?><span class="d-block small text-body-secondary"><?= format_bytes($f['size']) ?></span></span>
         <?php if ($inl): ?><a class="btn btn-icon" href="<?= e(url($base . '&dl=' . $f['id'] . '&inline=1')) ?>" target="_blank" title="Zobraziť"><i class="bi bi-eye"></i></a><?php endif; ?>
         <a class="btn btn-icon" href="<?= e(url($base . '&dl=' . $f['id'])) ?>" title="Stiahnuť"><i class="bi bi-download"></i></a>
@@ -230,6 +231,11 @@ require __DIR__ . '/inc/views/head.php';
 </main>
 <?php require __DIR__ . '/inc/views/scripts.php'; ?>
 <script src="<?= e(url('assets/js/video.js')) ?>?v=<?= e(APP_VERSION) ?>"></script>
+<?php if (!empty($root['mime']) && $share['item_type'] === 'f' && is_heic($root['mime'], $root['name'])): ?>
+<script>window.CLOUD_LIB = <?= json_encode(['libheif' => lib('libheif/libheif-wasm/libheif-bundle.js', ''), 'heic_worker' => url('assets/js/heic-worker.js?v=' . APP_VERSION)], JSON_UNESCAPED_SLASHES) ?>;</script>
+<script src="<?= e(url('assets/js/heic.js')) ?>?v=<?= e(APP_VERSION) ?>"></script>
+<script>document.querySelectorAll('[data-heic]').forEach(img => CloudHeic.objectUrl(img.dataset.heic, img.dataset.heic).then(u => { img.src = u; }).catch(() => {}).finally(() => document.querySelector('.share-heic-wait')?.remove()));</script>
+<?php endif; ?>
 <script>document.querySelectorAll('[data-cv-src]').forEach(el => CloudVideo.mount(el, { src: el.dataset.cvSrc, name: el.dataset.cvName, autoplay: false, download: el.dataset.cvSrc.replace('&inline=1', '') }));</script>
 </body>
 </html>

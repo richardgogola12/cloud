@@ -262,7 +262,7 @@
     };
     let t = null; el.addEventListener('input', () => { clearTimeout(t); t = setTimeout(draw, 150); }); el.addEventListener('change', () => { clearTimeout(t); t = setTimeout(draw, 50); });
     el.querySelector('[data-sp="print"]').onclick = () => { read(); store.set('opts', o); store.set('sel', o.what === 'sel'); printHtml(build(o).html); };
-    el.querySelector('[data-sp="html"]').onclick = () => { read(); const b = build(o); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b.html], { type: 'text/html;charset=utf-8' })); a.download = (S.saveAs || S.name).replace(/\.[^.]+$/, '') + '.html'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+    el.querySelector('[data-sp="html"]').onclick = () => { read(); const b = build(o); const hb = new Blob([b.html], { type: 'text/html;charset=utf-8' }), hn = (S.saveAs || S.name).replace(/\.[^.]+$/, '') + '.html', sv = (window.cloudSaveBlob || (window.parent !== window && window.parent.cloudSaveBlob)); if (sv) sv(hb, hn); else { const a = document.createElement('a'); a.href = URL.createObjectURL(hb); a.download = hn; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); } };
     modal = new bootstrap.Modal(el);
     el.addEventListener('shown.bs.modal', draw);
     el.addEventListener('hidden.bs.modal', () => { el.remove(); modal = null; });
@@ -281,7 +281,7 @@
     download: (t) => {
       if (t === 'pdf') return open('pdf');
       const o = Object.assign({}, DEF, store.get('opts', {}), { what: 'book' }); const b = build(o);
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b.html], { type: 'text/html;charset=utf-8' })); a.download = (S.saveAs || S.name).replace(/\.[^.]+$/, '') + '.html'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      const hb = new Blob([b.html], { type: 'text/html;charset=utf-8' }), hn = (S.saveAs || S.name).replace(/\.[^.]+$/, '') + '.html', sv = (window.cloudSaveBlob || (window.parent !== window && window.parent.cloudSaveBlob)); if (sv) sv(hb, hn); else { const a = document.createElement('a'); a.href = URL.createObjectURL(hb); a.download = hn; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
     },
   };
 })();

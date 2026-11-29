@@ -155,6 +155,32 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun forgetFolderKey(id: String) { prefs.removeFolderKey(id) }
+
+        /* súbor vytvorený v stránke (JPG z fotky HEIC, upravená fotka, export z editora) – WebView odkaz blob: stiahnuť nevie */
+        @JavascriptInterface
+        fun saveFile(name: String, mime: String, base64: String) {
+            val clean = name.replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1f]"), "_").trim().ifBlank { "subor" }.take(150)
+            val type = mime.ifBlank { "application/octet-stream" }
+            Thread {
+                val msg = try {
+                    val data = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+                    if (android.os.Build.VERSION.SDK_INT >= 29) {
+                        val cv = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, clean)
+                            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, type)
+                            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        }
+                        val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw IllegalStateException("insert")
+                        contentResolver.openOutputStream(uri)?.use { it.write(data) } ?: throw IllegalStateException("stream")
+                    } else {
+                        val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+                        java.io.File(dir, clean).writeBytes(data)
+                    }
+                    "Uložené do Stiahnuté: $clean"
+                } catch (e: Exception) { "Súbor sa nepodarilo uložiť" }
+                runOnUiThread { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show() }
+            }.start()
+        }
     }
 
     private val fileChooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->

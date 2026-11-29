@@ -217,6 +217,11 @@ Podporuje PROPFIND, PROPPATCH, HEAD, GET (Range), PUT, MKCOL, MOVE, COPY, DELETE
     <code>ldoc.js</code> (jadro: otvorenie, ukladanie, formát, zoznamy, hľadanie, skratky), <code>ldoc-page.js</code> (stránkovanie – úseky sa posúvajú odsadením, dlhé odseky sa delia neviditeľným blokom <code>.gd-lb</code>, riadky tabuliek riadkom <code>tr.gd-pgrow</code>;
     pri tlači sa z nich stanú zlomy strán, takže výtlačok sedí s obrazovkou), <code>ldoc-more.js</code> (komentáre, navrhovanie, tabuľky, obrázky, odkazy) a <code>ldoc-x.js</code> (znaky, kreslenie, grafy cez Chart.js, export .odt/.rtf/.html/.epub/.md).
     Pomôcky editora sa pred uložením odstránia (<code>GD.cleanClone()</code>). Ponuky oboch editorov kreslí <code>gmenu.js</code> (podponuky, <kbd>Alt</kbd>+<kbd>/</kbd> hľadanie, paleta farieb), PHP pomocníci sú v <code>inc/views/gm.php</code>.</li>
+  <li><b>HEIC/HEIF</b>: typ sa rozpozná aj podľa hlavičky <code>ftyp</code> (<code>sniff_heic()</code>, staršie libmagic) a prípony; staré záznamy opraví schéma v24.
+    Dátum snímky číta <code>heic_exif()</code> (položka Exif z boxov meta/iinf/iloc, TIFF do <code>exif_read_data</code>). Náhľad robí server, ak má Imagick s HEIC (<code>heic_server()</code>),
+    inak prehliadač: <code>heic.js</code> + <code>heic-worker.js</code> (libheif-js 1.23 vo WebAssembly v <code>assets/vendor/libheif</code>, dekóduje vo Web Workeri) a pošle ho cez <code>thumb_put</code>
+    (pri tom server doplní aj dátum snímky). Náhľad, úprava (uloží kópiu .jpg), „Stiahnuť ako JPG“ a zdieľaný odkaz používajú ten istý dekóder; Safari HEIC zobrazí sám.
+    Súbory vytvorené v stránke ukladá <code>cloudSaveBlob()</code> – v aplikácii cez <code>CloudAndroid.saveFile</code> do Stiahnutých (WebView odkazy <code>blob:</code> nevie).</li>
   <li><b>Editor obrázkov</b>: <code>imgedit.js</code> (canvas) + knižnica tvarov <code>imgedit-shapes.js</code> (<code>window.IE_SHAPES</code>: každý tvar je funkcia
     <code>(w, h, p) → SVG cesta</code>, kreslí sa cez <code>Path2D</code> aj ako &lt;svg&gt; v ponuke; <code>p</code> = nastaviteľný parameter, <code>a</code> = predvolený pomer strán,
     <code>tb</code> = oblasť textu, <code>eo</code> = výplň evenodd, <code>line</code> = iba obrys). Stav <code>E.s</code> obsahuje aj <code>shapes</code> a <code>mask</code>;

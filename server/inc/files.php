@@ -22,9 +22,90 @@ function clean_name(string $n): string {
     if ($n === '' || $n === '.' || $n === '..') throw new RuntimeException('Neplatný názov.');
     return $n;
 }
+/** HEIC/HEIF (fotky z iPhonu): podľa typu alebo prípony. */
+function is_heic(string $mime, string $name = ''): bool {
+    return in_array($mime, ['image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence'], true) || (bool)preg_match('/\.(heic|heif|hif)$/i', $name);
+}
+/** Rozpozná HEIC/HEIF podľa hlavičky (staršie libmagic ho nepoznajú a hlásia application/octet-stream). */
+function sniff_heic(string $path): ?string {
+    $h = @file_get_contents($path, false, null, 0, 32);
+    if (!$h || strlen($h) < 16 || substr($h, 4, 4) !== 'ftyp') return null;
+    $brands = [substr($h, 8, 4)];
+    for ($i = 16; $i + 4 <= strlen($h); $i += 4) $brands[] = substr($h, $i, 4);
+    foreach ($brands as $b) if (in_array($b, ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis'], true)) return 'image/heic';
+    foreach ($brands as $b) if (in_array($b, ['mif1', 'msf1'], true)) return 'image/heif';
+    return null;
+}
+/** Server vie HEIC sám (Imagick s libheif)? Inak náhľad vyrobí prehliadač. */
+function heic_server(): bool {
+    static $ok = null;
+    if ($ok === null) { $ok = false; try { $ok = class_exists('Imagick') && in_array('HEIC', \Imagick::queryFormats('HEIC'), true); } catch (Throwable $e) {} }
+    return $ok;
+}
+/** EXIF z HEIC/HEIF (položka „Exif“ v boxe meta) – prečíta ho exif_read_data ako TIFF. */
+function heic_exif(string $path): ?array {
+    if (!function_exists('exif_read_data') || !($fh = @fopen($path, 'rb'))) return null;
+    try {
+        $box = function (int $end) use ($fh): array { // zoznam boxov do pozície $end
+            $out = [];
+            while (ftell($fh) + 8 <= $end) {
+                $st = ftell($fh); $hd = fread($fh, 8); if (strlen($hd) < 8) break;
+                $sz = unpack('N', substr($hd, 0, 4))[1]; $ty = substr($hd, 4, 4); $hl = 8;
+                if ($sz === 1) { $sz = (int)unpack('J', fread($fh, 8))[1]; $hl = 16; } elseif ($sz === 0) $sz = $end - $st;
+                if ($sz < $hl) break;
+                $out[$ty] = [$st + $hl, $st + $sz];
+                fseek($fh, $st + $sz);
+            }
+            return $out;
+        };
+        fseek($fh, 0, SEEK_END); $len = ftell($fh); fseek($fh, 0);
+        $top = $box(min($len, 64 * 1024 * 1024));
+        if (empty($top['meta'])) return null;
+        fseek($fh, $top['meta'][0] + 4); // full box
+        $meta = $box($top['meta'][1]);
+        if (empty($meta['iinf']) || empty($meta['iloc'])) return null;
+        // iinf → id položky typu Exif
+        fseek($fh, $meta['iinf'][0]); $v = ord(fread($fh, 1)); fread($fh, 3);
+        $cnt = $v === 0 ? unpack('n', fread($fh, 2))[1] : unpack('N', fread($fh, 4))[1];
+        $exifId = null;
+        for ($i = 0; $i < min($cnt, 5000); $i++) {
+            $st = ftell($fh); $sz = unpack('N', fread($fh, 4))[1]; $ty = fread($fh, 4);
+            if ($sz < 8) break;
+            if ($ty === 'infe') {
+                $iv = ord(fread($fh, 1)); fread($fh, 3);
+                if ($iv >= 2) { $id = $iv === 2 ? unpack('n', fread($fh, 2))[1] : unpack('N', fread($fh, 4))[1]; fread($fh, 2); if (fread($fh, 4) === 'Exif') { $exifId = $id; break; } }
+            }
+            fseek($fh, $st + $sz);
+        }
+        if ($exifId === null) return null;
+        // iloc → kde v súbore je
+        fseek($fh, $meta['iloc'][0]); $v = ord(fread($fh, 1)); fread($fh, 3);
+        $b = unpack('n', fread($fh, 2))[1];
+        $os = ($b >> 12) & 15; $ls = ($b >> 8) & 15; $bs = ($b >> 4) & 15; $is = $v >= 1 ? $b & 15 : 0;
+        $rd = function (int $n) use ($fh): int { if ($n === 0) return 0; $d = fread($fh, $n); return $n === 2 ? unpack('n', $d)[1] : ($n === 4 ? unpack('N', $d)[1] : (int)unpack('J', $d)[1]); };
+        $cnt = $v < 2 ? $rd(2) : $rd(4);
+        for ($i = 0; $i < min($cnt, 5000); $i++) {
+            $id = $v < 2 ? $rd(2) : $rd(4);
+            $cm = $v >= 1 ? ($rd(2) & 15) : 0; $rd(2);
+            $base = $rd($bs); $ec = $rd(2); $ext = [];
+            for ($e = 0; $e < $ec; $e++) { if ($v >= 1 && $is) $rd($is); $ext[] = [$rd($os), $rd($ls)]; }
+            if ($id !== $exifId) continue;
+            if ($cm !== 0 || !$ext || $ext[0][1] < 12 || $ext[0][1] > 1024 * 1024) return null;
+            fseek($fh, $base + $ext[0][0]); $data = fread($fh, $ext[0][1]);
+            $skip = unpack('N', substr($data, 0, 4))[1];
+            $tiff = substr($data, 4 + $skip);
+            if (str_starts_with($tiff, "Exif\0\0")) $tiff = substr($tiff, 6);
+            if (!preg_match('/^(II\*\0|MM\0\*)/', $tiff)) return null;
+            $ms = fopen('php://memory', 'w+b'); fwrite($ms, $tiff); rewind($ms); // exif_read_data číta aj samotné TIFF
+            $ex = @exif_read_data($ms); fclose($ms);
+            return is_array($ex) ? $ex : null;
+        }
+        return null;
+    } catch (Throwable $e) { return null; } finally { fclose($fh); }
+}
 function is_thumbable(string $mime): bool {
     return in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true)
-        || (str_starts_with($mime, 'video/') && ffmpeg_bin() !== null);
+        || (str_starts_with($mime, 'video/') && ffmpeg_bin() !== null) || (is_heic($mime) && heic_server());
 }
 /** Cesta k ffmpeg (miniatúry videí), ak je na serveri nainštalovaný a PHP smie spúšťať programy. */
 function ffmpeg_bin(string $tool = 'ffmpeg'): ?string {
@@ -338,8 +419,9 @@ function photo_date(string $path, string $mime): ?string {
         if (!empty($out[0]) && ($t = strtotime($out[0])) && $t > 631152000) return date('Y-m-d H:i:s', $t);
         return null;
     }
-    if ($mime !== 'image/jpeg' || !function_exists('exif_read_data')) return null;
-    $ex = @exif_read_data($path);
+    if (is_heic($mime)) $ex = heic_exif($path);
+    elseif ($mime !== 'image/jpeg' || !function_exists('exif_read_data')) return null;
+    else $ex = @exif_read_data($path);
     $d = $ex['DateTimeOriginal'] ?? $ex['DateTime'] ?? null;
     if (!$d || !preg_match('/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/', $d, $m) || $m[1] < 1990) return null;
     return "$m[1]-$m[2]-$m[3] $m[4]:$m[5]:$m[6]";
@@ -374,6 +456,7 @@ function store_file_inner(int $owner, ?int $folder, string $name, string $src, b
     try {
         $size = filesize($plain);
         $mime = (new finfo(FILEINFO_MIME_TYPE))->file($plain) ?: 'application/octet-stream';
+        if (!str_starts_with($mime, 'image/') && ($hm = sniff_heic($plain))) $mime = $hm; // HEIC zo starších systémov
         $taken = photo_date($plain, $mime);
         $sha = hash_file('sha256', $plain);
 
@@ -722,6 +805,9 @@ function make_video_thumb(string $src, string $dst, int $max): bool {
     return false;
 }
 function make_thumb(string $src, string $dst, int $max): bool {
+    if (is_file($src) && heic_server() && sniff_heic($src)) { // HEIC cez Imagick, ak ho hosting má
+        try { $im = new \Imagick($src); $im->autoOrient(); $im->thumbnailImage($max, $max, true); $im->setImageFormat('jpeg'); $im->setImageCompressionQuality(80); $ok = $im->writeImage($dst); $im->clear(); return $ok; } catch (Throwable $e) { return false; }
+    }
     if (!function_exists('imagecreatefromstring') || !is_file($src) || filesize($src) > 40 * 1024 * 1024) return false;
     $img = @imagecreatefromstring(file_get_contents($src));
     if (!$img) return false;
@@ -742,9 +828,10 @@ function make_thumb(string $src, string $dst, int $max): bool {
     return $ok;
 }
 /** Vytvorí (zašifrovanú) miniatúru, ak ešte nie je. Vráti cestu k nej alebo null. */
-/** Video bez ffmpeg na serveri: true = náhľad ešte chýba (vyrobí ho prehliadač), false = už je (od prehliadača), null = nejde o video / server si poradí sám. */
+/** Video bez ffmpeg alebo HEIC bez Imagick na serveri: true = náhľad ešte chýba (vyrobí ho prehliadač), false = už je (od prehliadača), null = nejde o video / server si poradí sám. */
 function video_thumb_missing(array $f): ?bool {
-    if (!str_starts_with((string)$f['mime'], 'video/') || ffmpeg_bin() !== null) return null;
+    $heic = is_heic((string)$f['mime'], (string)($f['name'] ?? ''));
+    if ($heic ? heic_server() : (!str_starts_with((string)$f['mime'], 'video/') || ffmpeg_bin() !== null)) return null; // aj HEIC, ak ho server nevie
     return !is_file(data_path('thumbs/' . (int)$f['user_id'] . '/' . $f['stored_name'] . '.jpg'));
 }
 /** Náhľad videa, ktorý vyrobil prehliadač (snímka z videa): zmenší sa, prípadne zašifruje ako ostatné miniatúry. */

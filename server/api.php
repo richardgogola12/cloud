@@ -733,6 +733,10 @@ try {
         $info = @getimagesize($up['tmp_name']);
         if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) throw new RuntimeException('Náhľad nie je obrázok.');
         thumb_store_client($f, $up['tmp_name']);
+        if (is_heic((string)$f['mime'], (string)$f['name']) && empty($f['taken_at']) && (int)$f['size'] < 60 * 1024 * 1024) { // HEIC nahraté pred 2.32 – doplniť dátum snímky
+            $tmp = stored_to_temp($f);
+            try { if ($d = photo_date($tmp, 'image/heic')) q('UPDATE ' . P . 'files SET taken_at = ? WHERE id = ?', [$d, $f['id']]); } finally { @unlink($tmp); }
+        }
         json_out(['ok' => true]);
     }
     case 'text_needed': json_out(['ok' => true, 'ids' => pdf_text_needed($uid)]);
