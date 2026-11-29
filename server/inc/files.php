@@ -115,6 +115,19 @@ function heic_exif(string $path): ?array {
         return null;
     } catch (Throwable $e) { return null; } finally { fclose($fh); }
 }
+/** Upravená fotka HEIC sa uloží ako JPG (prehliadač HEIC zapísať nevie) – prípona sa zmení podľa obsahu (aj pri obnove verzie späť). */
+function photo_ext_fix(int $fileId): ?string {
+    $f = q('SELECT * FROM ' . P . 'files WHERE id = ?', [$fileId])->fetch();
+    if (!$f) return null;
+    $isH = is_heic((string)$f['mime']); $nameH = (bool)preg_match('/\.(heic|heif|hif)$/i', $f['name']);
+    $want = $isH && !$nameH && preg_match('/\.jpe?g$/i', $f['name']) ? '.HEIC' : ($f['mime'] === 'image/jpeg' && $nameH ? '.jpg' : null);
+    if (!$want) return null;
+    $base = preg_replace('/\.[^.]+$/', '', $f['name']); $name = $base . $want;
+    $folder = $f['folder_id'] !== null ? (int)$f['folder_id'] : null;
+    for ($i = 2; name_exists((int)$f['user_id'], $folder, $name, 'f'); $i++) $name = $base . ' (' . $i . ')' . $want;
+    q('UPDATE ' . P . 'files SET name = ? WHERE id = ?', [$name, $fileId]);
+    return $name;
+}
 function is_thumbable(string $mime): bool {
     return in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true)
         || (str_starts_with($mime, 'video/') && ffmpeg_bin() !== null) || (is_heic($mime) && heic_server());

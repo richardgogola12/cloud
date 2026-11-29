@@ -927,10 +927,11 @@ try {
             if (!empty($_POST['updated']) && $_POST['updated'] !== $f['updated_at']) throw new RuntimeException('Súbor medzitým zmenil niekto iný. Zavri ho a otvor znova – tvoje zmeny si môžeš najprv stiahnuť.');
             check_space($a['owner'], $size);
             store_file($a['owner'], $f['folder_id'] ? (int)$f['folder_id'] : null, $f['name'], $up['tmp_name'], true);
+            $nn = photo_ext_fix((int)$f['id']); // upravená fotka HEIC je teraz JPG → IMG_1234.jpg, pôvodná HEIC ostane vo Verziách
             log_action($uid, 'edit', $f['name']);
             $upd = q("SELECT updated_at FROM $F WHERE id = ?", [$f['id']])->fetchColumn();
             sheet_extras_save((int)$f['id'], (string)$upd, $_POST['extras'] ?? null);
-            json_out(['ok' => true, 'id' => (int)$f['id'], 'name' => $f['name'], 'updated' => $upd]);
+            json_out(['ok' => true, 'id' => (int)$f['id'], 'name' => $nn ?? $f['name'], 'updated' => $upd, 'renamed' => $nn !== null]);
         }
         $parent = (int)($_POST['parent'] ?? 0) ?: null;
         $acc = need(folder_access($uid, $parent), 'edit');
@@ -989,6 +990,7 @@ try {
         q("DELETE FROM $V WHERE id = ?", [$vid]);
         db()->commit();
         @unlink(data_path('thumbs/' . $f['user_id'] . '/' . $f['stored_name'] . '.jpg'));
+        photo_ext_fix((int)$f['id']); // obnovená pôvodná HEIC → zas .HEIC
         activity('version', 'f', $f, ['date' => $v['created_at']]);
         log_action($uid, 'version_restore', $f['name']);
         json_out(['ok' => true]);

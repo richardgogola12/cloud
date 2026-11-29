@@ -334,7 +334,8 @@ Majú náhľad v zozname aj vo Fotkách, dajú sa prezerať (aj priblížiť), p
 <ul>
   <li><b>Prvé otvorenie</b> zložky s HEIC fotkami môže chvíľu trvať – prehliadač vyrobí náhľady (raz, potom ich má každý).
     Ak hosting vie HEIC sám (Imagick s libheif), urobí ich server hneď po nahratí.</li>
-  <li><b>Úprava</b> HEIC fotky sa uloží ako <b>kópia vo formáte JPG</b> – originál ostane nezmenený.</li>
+  <li><b>Úprava</b> HEIC fotky: <b>Uložiť</b> uloží upravenú fotku ako novú verziu vo formáte <b>JPG</b> (napr. <i>IMG_1234.HEIC</i> → <i>IMG_1234.jpg</i>),
+    pôvodná HEIC ostane vo <b>Verziách</b> a jej obnovením sa vráti aj prípona .HEIC. <b>Uložiť ako kópiu</b> vytvorí vedľa samostatný súbor .jpg.</li>
   <li><b>Stiahnuť ako JPG</b> v ponuke súboru (pravé tlačidlo alebo ⋮) – pre Windows alebo zariadenia, ktoré HEIC nevedia otvoriť. V aplikácii sa uloží do priečinka <b>Stiahnuté</b>.</li>
   <li>Fotky HEIC zdieľané odkazom sa zobrazia aj tomu, kto odkaz dostal.</li>
 </ul>

@@ -500,7 +500,8 @@
   async function save(asCopy) {
     const M = E.M, [mime, ext] = outType();
     const sameType = mime === E.mime || (mime === 'image/jpeg' && /jpe?g/.test(E.mime));
-    if (!sameType) asCopy = true; // gif/bmp, alebo JPEG s priehľadnou maskou → kópia .png
+    const heicJpg = /hei[cf]/.test(E.mime) && mime === 'image/jpeg'; // HEIC → nová verzia vo formáte JPG (pôvodná HEIC ostane vo Verziách)
+    if (!sameType && !heicJpg) asCopy = true; // gif/bmp, alebo JPEG s priehľadnou maskou → kópia .png
     M.classList.add('loading');
     try {
       const b = await blob(), fd = new FormData();
@@ -510,7 +511,7 @@
       else { fd.append('id', E.it.id); fd.append('updated', E.it.updated || ''); }
       const r = await Cloud.api('api.php?action=save_binary', fd);
       if (!r.ok) throw new Error(r.error || 'Uloženie zlyhalo');
-      Cloud.toast(asCopy ? 'Uložené ako ' + r.name : 'Uložené – pôvodný obrázok je vo Verziách', 'success');
+      Cloud.toast(asCopy ? 'Uložené ako ' + r.name : r.renamed ? 'Uložené ako ' + r.name + ' – pôvodná fotka HEIC je vo Verziách' : 'Uložené – pôvodný obrázok je vo Verziách', 'success');
       E.o.onSaved && E.o.onSaved(r);
       close(true);
     } catch (e) { Cloud.toast(e.message, 'danger'); }

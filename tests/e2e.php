@@ -1200,6 +1200,15 @@ if (!empty($hl['vthumb'])) {
     $j = json_decode($web->req('POST', 'api.php?action=thumb_put', ['ajax' => true, 'multipart' => true, 'form' => ['id' => (string)$hl['id'], 'image' => new CURLFile($img, 'image/jpeg', 't.jpg')]])['body'], true) ?: [];
     ok(!empty($j['ok']) && $web->get('api.php?action=thumb&id=' . $hl['id'])['code'] === 200, 'náhľad HEIC z prehliadača sa uloží a zobrazí', json_encode($j));
 }
+// úprava HEIC → nová verzia vo formáte JPG (prípona sa zmení), pôvodná HEIC vo Verziách; obnovenie vráti .HEIC
+$jp = tempnam(sys_get_temp_dir(), 'j'); file_put_contents($jp, jpeg(64, 48, 9));
+$j = json_decode($web->req('POST', 'api.php?action=save_binary', ['ajax' => true, 'multipart' => true, 'form' => ['id' => (string)($hl['id'] ?? 0), 'data' => new CURLFile($jp, 'image/jpeg', 'IMG_4001.jpg')]])['body'], true) ?: [];
+ok(!empty($j['ok']) && ($j['name'] ?? '') === 'IMG_4001.jpg' && !empty($j['renamed']), 'upravená HEIC sa uloží ako nová verzia IMG_4001.jpg', json_encode($j));
+$vs = $web->api('versions', ['id' => $hl['id'] ?? 0])['versions'] ?? [];
+ok(count($vs) === 2 && empty($vs[1]['current']), 'pôvodná HEIC je vo Verziách', json_encode($vs));
+$web->api('version_restore', ['vid' => $vs[1]['id'] ?? 0]);
+$hl2 = array_values(array_filter($web->api('list', ['view' => 'folder', 'folder' => 0])['items'] ?? [], fn($i) => (int)$i['id'] === (int)($hl['id'] ?? 0)))[0] ?? [];
+ok(($hl2['name'] ?? '') === 'IMG_4001.HEIC' && str_contains((string)($hl2['mime'] ?? ''), 'hei'), 'obnovenie verzie vráti HEIC aj s príponou', json_encode([$hl2['name'] ?? '', $hl2['mime'] ?? '']));
 $ph = $web->api('list', ['view' => 'photos']);
 ok(in_array((int)($hl['id'] ?? 0), array_map('intval', array_column($ph['items'] ?? [], 'id')), true), 'HEIC je vo Fotkách');
 ok(is_file(__DIR__ . '/../server/assets/vendor/libheif/libheif-wasm/libheif-bundle.js'), 'dekóder HEIC je na serveri (nie z cudzieho servera)');
