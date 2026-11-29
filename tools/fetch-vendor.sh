@@ -38,6 +38,9 @@ get qrcode-generator@1.4.4/qrcode.js                          qrcode/qrcode.js
 get docx@9.8.1/dist/index.iife.js                             docx/docx.js
 get pdfjs-dist@3.11.174/legacy/build/pdf.min.js               pdfjs/pdf.min.js
 get pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js        pdfjs/pdf.worker.min.js
+# HEIC/HEIF fotky (iPhone) – dekóder libheif skompilovaný do WebAssembly; prehliadače okrem Safari HEIC nevedia
+npmget libheif-js@1 . libheif
+ls -laR "$D/libheif" | head -80
 # zdrojové mapy nepotrebujeme (prehliadač by ich zbytočne hľadal)
 find "$D" -name '*.css' -o -name '*.js' | xargs sed -i -E 's#/\*\# sourceMappingURL=[^*]*\*/##; s#//\# sourceMappingURL=.*$##'
 echo "Hotovo: $D"
