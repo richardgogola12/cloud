@@ -719,7 +719,7 @@ try {
             activity_by_id('create', 'd', $target);
         }
         try { [$nf, $nd] = cz_extract($f, $acc['owner'], $target); }
-        catch (Throwable $e) { if (($_POST['into'] ?? 'new') !== 'here') { $cnt = (int)q("SELECT COUNT(*) FROM $F WHERE folder_id = ?", [$target])->fetchColumn(); if (!$cnt) q("DELETE FROM $D WHERE id = ? AND NOT EXISTS (SELECT 1 FROM $D x WHERE x.parent_id = ?)", [$target, $target]); } throw $e; }
+        catch (Throwable $e) { if (($_POST['into'] ?? 'new') !== 'here') { $cnt = (int)q("SELECT COUNT(*) FROM $F WHERE folder_id = ?", [$target])->fetchColumn(); $sub = (int)q("SELECT COUNT(*) FROM $D WHERE parent_id = ?", [$target])->fetchColumn(); if (!$cnt && !$sub) q("DELETE FROM $D WHERE id = ?", [$target]); } throw $e; }
         log_action($uid, 'unzip', $f['name'] . " ($nf súborov)");
         json_out(['ok' => true, 'files' => $nf, 'folders' => $nd, 'folder' => $target, 'quota' => quota_info($user)]);
     }
