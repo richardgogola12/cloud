@@ -1252,7 +1252,7 @@ if ($canEnc) {
 $ez = upload($web, 0, 'Tajné.zip', file_get_contents($ezf));
 $ezid = (int)(array_values(array_filter($web->api('list', ['view' => 'folder', 'folder' => 0])['items'] ?? [], fn($i) => $i['name'] === 'Tajné.zip'))[0]['id'] ?? 0);
 $ezx = $web->api('zip_extract', ['id' => $ezid]);
-ok(empty($ezx['ok']) && str_contains((string)($ezx['error'] ?? ''), 'zaheslovaný') && !empty($web->api('zip_list', ['id' => $ezid])['encrypted']), 'zaheslovaný archív sa nerozbalí, ale zobrazí');
+ok(empty($ezx['ok']) && str_contains((string)($ezx['error'] ?? ''), 'zaheslovaný') && !empty($web->api('zip_list', ['id' => $ezid])['encrypted']), 'zaheslovaný archív sa nerozbalí, ale zobrazí', json_encode([$ezx, $ez]));
 }
 
 section('Čo zaberá miesto');

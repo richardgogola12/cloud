@@ -15,7 +15,9 @@ $V = P . 'file_versions';
 /* ---------- pomocné ---------- */
 function parse_items(?array $src = null): array {
     $out = ['f' => [], 'd' => []];
-    foreach ((array)($src ?? ($_POST['items'] ?? [])) as $it) {
+    $raw = $src ?? ($_POST['items'] ?? []);
+    if (is_string($raw)) $raw = explode(',', $raw); // aj „f:1,d:2“
+    foreach ((array)$raw as $it) {
         if (preg_match('/^([fd]):(\d+)$/', (string)$it, $m)) $out[$m[1]][] = (int)$m[2];
     }
     return $out;

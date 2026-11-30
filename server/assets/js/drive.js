@@ -1659,7 +1659,7 @@
     if (!name) return;
     const parent = state.view === 'folder' ? (state.folder || '') : (items[0].folder_id || '');
     toast('Balím ' + items.length + ' ' + (items.length === 1 ? 'položku' : items.length < 5 ? 'položky' : 'položiek') + '…', 'info');
-    const r = await api('api.php?action=zip_create', { items: keysOf(items).join(','), parent, name });
+    const r = await api('api.php?action=zip_create', { items: keysOf(items), parent, name });
     if (!r.ok) return toast(r.error, 'danger');
     toast('Vytvorený archív ' + r.name, 'success');
     if (r.quota) updateQuota(r.quota);

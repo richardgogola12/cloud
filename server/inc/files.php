@@ -1008,6 +1008,7 @@ function cz_entries(array $f): array {
             $total += (int)$st['size'];
             $out[] = ['i' => $i, 'name' => rtrim($name, '/'), 'dir' => $dir, 'size' => (int)$st['size'], 'csize' => (int)$st['comp_size'], 'mtime' => (int)$st['mtime'], 'safe' => cz_safe_path($name) !== null];
         }
+        if (!$enc) foreach ($out as $e) { if ($e['dir']) continue; $h = @$z->getStream($z->getNameIndex($e['i'])); if ($h === false) $enc = true; else fclose($h); break; } // staršie libzip neuvádza šifrovanie
         return ['entries' => $out, 'count' => $n, 'total' => $total, 'encrypted' => $enc, 'more' => $n > ZIP_MAX_ENTRIES];
     } finally { $z->close(); if ($tmp) @unlink($tmp); }
 }
@@ -1028,7 +1029,7 @@ function cz_extract(array $f, int $owner, ?int $folder): array {
             $dir = str_contains($rel, '/') ? substr($rel, 0, strrpos($rel, '/')) : '';
             $target = $dir !== '' ? ensure_path($owner, $folder, $dir) : $folder;
             if ($dir !== '') $dirs[$dir] = 1;
-            $in = $z->getStream($z->getNameIndex($i)); if (!$in) continue;
+            $in = @$z->getStream($z->getNameIndex($i)); if (!$in) throw new RuntimeException('Archív je zaheslovaný alebo poškodený – rozbaliť ho v Cloude nejde.');
             $out = tmp_file(); $fh = fopen($out, 'wb');
             $copied = stream_copy_to_stream($in, $fh, (int)$st['size'] + 1); // nikdy viac, než archív hlási
             fclose($fh); fclose($in);
