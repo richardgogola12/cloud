@@ -1215,6 +1215,58 @@ ok(is_file(__DIR__ . '/../server/assets/vendor/libheif/libheif-wasm/libheif-bund
 $ib = $web->get('index.php')['body'];
 ok(str_contains($ib, 'assets/js/heic.js') && str_contains($ib, 'libheif-bundle.js') && str_contains($ib, 'heic-worker.js'), 'stránka má podporu HEIC');
 
+section('Archívy ZIP v Cloude');
+$zf = tempnam(sys_get_temp_dir(), 'z'); $za = new ZipArchive(); $za->open($zf, ZipArchive::OVERWRITE);
+$za->addFromString('Projekt/readme.txt', 'Ahoj z archívu');
+$za->addFromString('Projekt/podklady/tabuľka.csv', "a;b\n1;2\n");
+$za->addEmptyDir('Projekt/prazdna');
+$za->addFromString('../utek.txt', 'nesmie vyjsť von');
+$za->addFromString('__MACOSX/Projekt/._readme.txt', 'x');
+$za->addFromString('koren.txt', str_repeat('z', 5000));
+$za->close();
+$zr = upload($web, 0, 'Balík.zip', file_get_contents($zf));
+$zid = (int)($zr['file']['id'] ?? $zr['id'] ?? 0);
+if (!$zid) { $zid = (int)(array_values(array_filter($web->api('list', ['view' => 'folder', 'folder' => 0])['items'] ?? [], fn($i) => $i['name'] === 'Balík.zip'))[0]['id'] ?? 0); }
+$zl = $web->api('zip_list', ['id' => $zid]);
+$names = array_column($zl['entries'] ?? [], 'name');
+ok(!empty($zl['ok']) && in_array('Projekt/podklady/tabuľka.csv', $names, true) && ($zl['total'] ?? 0) > 5000, 'obsah archívu ZIP', json_encode($zl));
+$bad = array_values(array_filter($zl['entries'] ?? [], fn($e) => str_contains($e['name'], 'utek')))[0] ?? null;
+ok($bad && empty($bad['safe']), 'nebezpečná cesta v archíve je označená');
+$ri = array_values(array_filter($zl['entries'] ?? [], fn($e) => $e['name'] === 'Projekt/readme.txt'))[0]['i'] ?? -1;
+ok(($web->get('api.php?action=zip_entry&id=' . $zid . '&i=' . $ri)['body'] ?? '') === 'Ahoj z archívu', 'stiahnutie jedného súboru z archívu');
+$zx = $web->api('zip_extract', ['id' => $zid, 'into' => 'new']);
+ok(!empty($zx['ok']) && $zx['files'] === 3, 'rozbalenie do novej zložky (3 súbory, bez __MACOSX a „..“)', json_encode($zx));
+$top = $web->api('list', ['view' => 'folder', 'folder' => $zx['folder'] ?? 0])['items'] ?? [];
+ok(in_array('Projekt', array_column($top, 'name'), true) && in_array('koren.txt', array_column($top, 'name'), true), 'rozbalená zložka má štruktúru archívu');
+$proj = array_values(array_filter($top, fn($i) => $i['name'] === 'Projekt'))[0]['id'] ?? 0;
+ok(in_array('prazdna', array_column($web->api('list', ['view' => 'folder', 'folder' => $proj])['items'] ?? [], 'name'), true), 'prázdna zložka z archívu sa vytvorí');
+ok(!in_array('utek.txt', array_column($web->api('list', ['view' => 'folder', 'folder' => 0])['items'] ?? [], 'name'), true), 'súbor s „..“ v ceste sa nerozbalí mimo zložky');
+$zx2 = $web->api('zip_extract', ['id' => $zid, 'into' => 'new']);
+ok(!empty($zx2['ok']) && $zx2['folder'] !== $zx['folder'], 'druhé rozbalenie vytvorí novú zložku (Balík (2))');
+$zc = $web->api('zip_create', ['items' => 'd:' . $proj . ',f:' . $zid, 'parent' => 0, 'name' => 'Zbalené']);
+ok(!empty($zc['ok']) && $zc['name'] === 'Zbalené.zip', 'zbalenie položiek do ZIP v Cloude', json_encode($zc));
+$zl2 = $web->api('zip_list', ['id' => $zc['id'] ?? 0]);
+ok(in_array('Projekt/podklady/tabuľka.csv', array_column($zl2['entries'] ?? [], 'name'), true) && in_array('Balík.zip', array_column($zl2['entries'] ?? [], 'name'), true), 'vytvorený ZIP obsahuje zložku aj súbor');
+$ezf = tempnam(sys_get_temp_dir(), 'z'); $za = new ZipArchive(); $za->open($ezf, ZipArchive::OVERWRITE); $za->addFromString('tajne.txt', 'x'); $canEnc = $za->setEncryptionName('tajne.txt', ZipArchive::EM_AES_256, 'heslo'); $za->close();
+if ($canEnc) {
+$ez = upload($web, 0, 'Tajné.zip', file_get_contents($ezf));
+$ezid = (int)(array_values(array_filter($web->api('list', ['view' => 'folder', 'folder' => 0])['items'] ?? [], fn($i) => $i['name'] === 'Tajné.zip'))[0]['id'] ?? 0);
+$ezx = $web->api('zip_extract', ['id' => $ezid]);
+ok(empty($ezx['ok']) && str_contains((string)($ezx['error'] ?? ''), 'zaheslovaný') && !empty($web->api('zip_list', ['id' => $ezid])['encrypted']), 'zaheslovaný archív sa nerozbalí, ale zobrazí');
+}
+
+section('Čo zaberá miesto');
+$st = $web->api('storage_stats', []);
+ok(!empty($st['ok']) && ($st['by']['arch']['count'] ?? 0) >= 2 && ($st['by']['doc']['size'] ?? 0) > 0 && ($st['by']['img']['count'] ?? 0) >= 1, 'rozdelenie podľa druhu súborov', json_encode($st['by'] ?? null));
+ok(isset($st['trash']['size'], $st['versions']['size'], $st['dupes']['size']) && count($st['big']) > 0 && $st['big'][0]['size'] >= ($st['big'][1]['size'] ?? 0), 'kôš, verzie, duplicity a najväčšie súbory');
+$fz = array_values(array_filter($st['folders'] ?? [], fn($f) => (int)$f['id'] === (int)($zx['folder'] ?? 0)))[0] ?? null;
+ok($fz && $fz['count'] === 3 && $fz['size'] > 5000, 'veľkosť zložky vrátane podzložiek', json_encode($fz));
+$sum = array_sum(array_column($st['by'], 'size')) + $st['versions']['size'] + $st['trash']['size'];
+ok($sum === $st['used'], 'súčet druhov = využité miesto', $sum . ' vs ' . $st['used']);
+$vb = $st['versions']['count'];
+$vp = $web->api('versions_purge', []);
+ok(!empty($vp['ok']) && $vp['count'] === $vb && $web->api('storage_stats', [])['versions']['count'] === 0, 'zmazanie starých verzií', json_encode($vp));
+
 section('Zálohy, limit hostingu, report');
 $r = $web->get('admin.php?tab=backup');
 ok($r['code'] === 200 && str_contains($r['body'], 'Automatická záloha') && str_contains($r['body'], 'Heslo zálohy'), 'admin: karta Zálohy');

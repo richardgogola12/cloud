@@ -126,6 +126,8 @@ require __DIR__ . '/inc/views/layout_start.php';
   <li><a class="dropdown-item" href="#" data-ctx="edit"><i class="bi bi-pencil-square me-2"></i>Upraviť</a></li>
   <li><a class="dropdown-item" href="#" data-ctx="download"><i class="bi bi-download me-2"></i>Stiahnuť<span class="kbd-hint d-none d-lg-inline">D</span></a></li>
   <li><a class="dropdown-item" href="#" data-ctx="jpg"><i class="bi bi-filetype-jpg me-2"></i>Stiahnuť ako JPG</a></li>
+  <li><a class="dropdown-item" href="#" data-ctx="unzip"><i class="bi bi-box-arrow-up me-2"></i>Rozbaliť</a></li>
+  <li><a class="dropdown-item" href="#" data-ctx="zipit"><i class="bi bi-file-earmark-zip me-2"></i>Zbaliť do ZIP</a></li>
   <li><a class="dropdown-item" href="#" data-ctx="share"><i class="bi bi-person-plus me-2"></i>Zdieľať<span class="kbd-hint d-none d-lg-inline">.</span></a></li>
   <li><a class="dropdown-item" href="#" data-ctx="tags"><i class="bi bi-tags me-2"></i>Štítky a farba…</a></li>
   <li data-sep><hr class="dropdown-divider"></li>

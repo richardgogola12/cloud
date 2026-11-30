@@ -934,6 +934,12 @@ function send_thumb(array $f): never {
 
 /** Zabalí zložky/súbory (riadky z DB) do ZIP a pošle ho. */
 function send_zip(array $folders, array $files, string $zipName): never {
+    $tmp = build_zip($folders, $files);
+    register_shutdown_function(fn() => @unlink($tmp));
+    send_file($tmp, $zipName . '.zip', 'application/zip', false);
+}
+/** Vytvorí ZIP z položiek do dočasného súboru a vráti cestu. */
+function build_zip(array $folders, array $files): string {
     if (!class_exists('ZipArchive')) throw new RuntimeException('Na serveri chýba rozšírenie ZipArchive.');
     @set_time_limit(0); // veľké zložky s tisíckami súborov
     $tmpDir = data_path('tmp');
@@ -960,8 +966,113 @@ function send_zip(array $folders, array $files, string $zipName): never {
     if ($zip->numFiles === 0) $zip->addEmptyDir('prazdne');
     $zip->close();
     foreach ($temps as $t) @unlink($t);
-    register_shutdown_function(fn() => @unlink($tmp));
-    send_file($tmp, $zipName . '.zip', 'application/zip', false);
+    return $tmp;
+}
+
+/* ================== Archívy ZIP v Cloude: obsah, jeden súbor, rozbalenie ================== */
+const ZIP_MAX_ENTRIES = 20000;
+/** Otvorí uložený ZIP (zašifrovaný sa najprv dešifruje do dočasného súboru). Vráti [ZipArchive, dočasný súbor alebo null]. */
+function cz_open(array $f): array {
+    if (!class_exists('ZipArchive')) throw new RuntimeException('Na serveri chýba rozšírenie ZipArchive.');
+    $tmp = !empty($f['enc_key']) ? stored_to_temp($f) : null;
+    $z = new ZipArchive();
+    if ($z->open($tmp ?? stored_path($f), ZipArchive::RDONLY) !== true) { if ($tmp) @unlink($tmp); throw new RuntimeException('Súbor nie je platný archív ZIP alebo je poškodený.'); }
+    return [$z, $tmp];
+}
+/** Názov položky v archíve – ZIP z Windows bývajú v kódovaní DOS (CP852), nie UTF-8. */
+function cz_entry_name(ZipArchive $z, int $i): string {
+    $raw = (string)$z->getNameIndex($i, ZipArchive::FL_ENC_RAW);
+    if (mb_check_encoding($raw, 'UTF-8')) return $raw;
+    $c = function_exists('iconv') ? @iconv('CP852', 'UTF-8//IGNORE', $raw) : false;
+    return $c !== false && $c !== '' ? $c : mb_convert_encoding($raw, 'UTF-8', 'CP850');
+}
+/** Bezpečná relatívna cesta z archívu (bez „..“, absolútnych ciest a systémových súborov) alebo null. */
+function cz_safe_path(string $name): ?string {
+    $parts = [];
+    foreach (explode('/', str_replace('\\', '/', $name)) as $p) {
+        if ($p === '' || $p === '.') continue;
+        if ($p === '..') return null;
+        $parts[] = clean_name($p);
+    }
+    if (!$parts || $parts[0] === '__MACOSX' || in_array(end($parts), ['.DS_Store', 'Thumbs.db', 'desktop.ini'], true)) return null;
+    return implode('/', $parts);
+}
+function cz_entries(array $f): array {
+    [$z, $tmp] = cz_open($f);
+    try {
+        $out = []; $total = 0; $enc = false; $n = $z->numFiles;
+        for ($i = 0; $i < min($n, ZIP_MAX_ENTRIES); $i++) {
+            $st = $z->statIndex($i); if (!$st) continue;
+            $name = cz_entry_name($z, $i); $dir = str_ends_with($name, '/');
+            if (!empty($st['encryption_method'])) $enc = true;
+            $total += (int)$st['size'];
+            $out[] = ['i' => $i, 'name' => rtrim($name, '/'), 'dir' => $dir, 'size' => (int)$st['size'], 'csize' => (int)$st['comp_size'], 'mtime' => (int)$st['mtime'], 'safe' => cz_safe_path($name) !== null];
+        }
+        return ['entries' => $out, 'count' => $n, 'total' => $total, 'encrypted' => $enc, 'more' => $n > ZIP_MAX_ENTRIES];
+    } finally { $z->close(); if ($tmp) @unlink($tmp); }
+}
+/** Rozbalí archív do zložky (null = koreň). Vráti [súbory, zložky]. Kontroluje miesto a „zip bomby“. */
+function cz_extract(array $f, int $owner, ?int $folder): array {
+    [$z, $tmp] = cz_open($f);
+    @set_time_limit(0);
+    try {
+        if ($z->numFiles > ZIP_MAX_ENTRIES) throw new RuntimeException('Archív má priveľa položiek (najviac ' . ZIP_MAX_ENTRIES . ').');
+        $total = 0;
+        for ($i = 0; $i < $z->numFiles; $i++) { $st = $z->statIndex($i); $total += (int)($st['size'] ?? 0); if (!empty($st['encryption_method'])) throw new RuntimeException('Archív je zaheslovaný – rozbaliť ho v Cloude nejde.'); }
+        check_space($owner, $total);
+        $files = 0; $dirs = [];
+        for ($i = 0; $i < $z->numFiles; $i++) {
+            $name = cz_entry_name($z, $i); $st = $z->statIndex($i);
+            $rel = cz_safe_path($name); if ($rel === null) continue;
+            if (str_ends_with($name, '/')) { ensure_path($owner, $folder, $rel); $dirs[$rel] = 1; continue; }
+            $dir = str_contains($rel, '/') ? substr($rel, 0, strrpos($rel, '/')) : '';
+            $target = $dir !== '' ? ensure_path($owner, $folder, $dir) : $folder;
+            if ($dir !== '') $dirs[$dir] = 1;
+            $in = $z->getStream($z->getNameIndex($i)); if (!$in) continue;
+            $out = tmp_file(); $fh = fopen($out, 'wb');
+            $copied = stream_copy_to_stream($in, $fh, (int)$st['size'] + 1); // nikdy viac, než archív hlási
+            fclose($fh); fclose($in);
+            if ($copied !== (int)$st['size']) { @unlink($out); throw new RuntimeException('Položka „' . $rel . '“ v archíve je poškodená.'); }
+            $base = basename($rel);
+            store_file($owner, $target, $base, $out, false);
+            @unlink($out);
+            $files++;
+        }
+        return [$files, count($dirs)];
+    } finally { $z->close(); if ($tmp) @unlink($tmp); }
+}
+
+/* ================== Čo zaberá miesto ================== */
+function storage_stats(int $uid): array {
+    $F = P . 'files'; $V = P . 'file_versions'; $D = P . 'folders';
+    $cat = "CASE WHEN mime LIKE 'image/%' OR LOWER(name) REGEXP '[.](heic|heif|hif)$' THEN 'img' WHEN mime LIKE 'video/%' THEN 'video' WHEN mime LIKE 'audio/%' THEN 'audio'
+             WHEN mime IN ('application/zip','application/x-zip-compressed','application/x-rar-compressed','application/vnd.rar','application/x-7z-compressed','application/gzip','application/x-tar','application/x-bzip2','application/x-xz') OR LOWER(name) REGEXP '[.](zip|rar|7z|tar|gz|tgz|bz2|xz)$' THEN 'arch'
+             WHEN mime LIKE 'text/%' OR mime = 'application/pdf' OR mime LIKE 'application/vnd.openxmlformats%' OR mime LIKE 'application/vnd.oasis%' OR mime LIKE 'application/vnd.ms-%' OR mime IN ('application/msword','application/rtf','application/json','application/epub+zip') THEN 'doc'
+             ELSE 'other' END";
+    $by = [];
+    foreach (q("SELECT $cat c, COUNT(*) n, COALESCE(SUM(size),0) s FROM $F WHERE user_id = ? AND deleted_at IS NULL GROUP BY c", [$uid]) as $r) $by[$r['c']] = ['count' => (int)$r['n'], 'size' => (int)$r['s']];
+    $trash = q("SELECT COUNT(*) n, COALESCE(SUM(size),0) s FROM $F WHERE user_id = ? AND deleted_at IS NOT NULL", [$uid])->fetch();
+    $ver = q("SELECT COUNT(*) n, COALESCE(SUM(size),0) s FROM $V WHERE user_id = ?", [$uid])->fetch();
+    $dup = (int)q("SELECT COALESCE(SUM(w),0) FROM (SELECT MAX(size) * (COUNT(*) - 1) w FROM $F WHERE user_id = ? AND deleted_at IS NULL AND sha256 IS NOT NULL AND sha256 <> '' AND size > 0 GROUP BY sha256 HAVING COUNT(*) > 1) t", [$uid])->fetchColumn();
+    $dupN = (int)q("SELECT COALESCE(SUM(c - 1),0) FROM (SELECT COUNT(*) c FROM $F WHERE user_id = ? AND deleted_at IS NULL AND sha256 IS NOT NULL AND sha256 <> '' AND size > 0 GROUP BY sha256 HAVING COUNT(*) > 1) t", [$uid])->fetchColumn();
+    $big = q("SELECT id, name, size, mime, folder_id, updated_at FROM $F WHERE user_id = ? AND deleted_at IS NULL ORDER BY size DESC LIMIT 25", [$uid])->fetchAll();
+    $paths = folder_paths($uid, array_values(array_unique(array_filter(array_map(fn($r) => (int)$r['folder_id'], $big)))));
+    $bigOut = array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name'], 'size' => (int)$r['size'], 'mime' => $r['mime'], 'folder' => $r['folder_id'] !== null ? (int)$r['folder_id'] : 0,
+        'path' => $r['folder_id'] !== null ? ($paths[(int)$r['folder_id']] ?? '') : '', 'updated' => $r['updated_at']], $big);
+    // zložky s veľkosťou vrátane podzložiek
+    $par = []; $nm = [];
+    foreach (q("SELECT id, parent_id, name FROM $D WHERE user_id = ? AND deleted_at IS NULL", [$uid]) as $d) { $par[(int)$d['id']] = $d['parent_id'] !== null ? (int)$d['parent_id'] : 0; $nm[(int)$d['id']] = $d['name']; }
+    $own = []; $cnt = [];
+    foreach (q("SELECT folder_id, COUNT(*) n, COALESCE(SUM(size),0) s FROM $F WHERE user_id = ? AND deleted_at IS NULL AND folder_id IS NOT NULL GROUP BY folder_id", [$uid]) as $r) { $own[(int)$r['folder_id']] = (int)$r['s']; $cnt[(int)$r['folder_id']] = (int)$r['n']; }
+    $tot = []; $tcnt = [];
+    foreach ($own as $id => $sz) { $seen = 0; for ($x = $id; $x && isset($par[$x]) && $seen++ < 100; $x = $par[$x]) { $tot[$x] = ($tot[$x] ?? 0) + $sz; $tcnt[$x] = ($tcnt[$x] ?? 0) + ($cnt[$id] ?? 0); } }
+    arsort($tot);
+    $folders = []; $fp = folder_paths($uid, array_slice(array_keys($tot), 0, 40));
+    foreach (array_slice($tot, 0, 40, true) as $id => $sz) $folders[] = ['id' => $id, 'name' => $nm[$id] ?? '', 'path' => $fp[$id] ?? '', 'size' => $sz, 'count' => $tcnt[$id] ?? 0, 'top' => ($par[$id] ?? 0) === 0];
+    $u = q('SELECT * FROM ' . P . 'users WHERE id = ?', [$uid])->fetch();
+    return ['by' => $by, 'trash' => ['count' => (int)$trash['n'], 'size' => (int)$trash['s']], 'versions' => ['count' => (int)$ver['n'], 'size' => (int)$ver['s']],
+        'dupes' => ['count' => $dupN, 'size' => $dup], 'big' => $bigOut, 'folders' => $folders, 'used' => used_space($uid), 'quota' => (int)$u['quota'],
+        'version_days' => version_days($u)];
 }
 
 /* ================== Editor tabuliek: grafy a časti, ktoré .xlsx neudrží ================== */

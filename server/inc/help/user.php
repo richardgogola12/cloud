@@ -100,6 +100,17 @@ V mobile podrž prst na položke a potom ťukaj na ďalšie – alebo po podrža
 <h3>Presúvanie myšou</h3>
 <p>Položky môžeš potiahnuť na zložku v zozname alebo na niektorú časť cesty hore (napr. „Môj disk“). Fungujú aj
 <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>X</kbd> a <kbd>Ctrl</kbd>+<kbd>V</kbd> do inej zložky.</p>
+<h3 id="zip">Archívy ZIP</h3>
+<p>Archív ZIP otvoríš ako každý súbor – uvidíš jeho <b>obsah</b> ako stromček zložiek s veľkosťami, aj koľko zaberie po rozbalení.
+Jednotlivý súbor z archívu stiahneš ikonou <i class="bi bi-download"></i> bez rozbalenia celého archívu.</p>
+<ul>
+  <li><b>Rozbaliť do zložky</b> – vytvorí vedľa archívu novú zložku s jeho názvom (napr. <i>Dovolenka.zip</i> → <i>Dovolenka</i>) so všetkými súbormi a podzložkami.</li>
+  <li><b>Rozbaliť sem</b> – súbory sa uložia priamo do zložky s archívom (súbor s rovnakým názvom dostane novú verziu).</li>
+  <li><b>Zbaliť do ZIP</b> – v ponuke vybraných súborov a zložiek (pravé tlačidlo alebo ⋮). Archív sa vytvorí priamo v Cloude, vedľa nich.</li>
+</ul>
+<p>Rozbaliť aj zbaliť sa dá aj v ponuke súboru. Archív s heslom sa dá prezrieť, ale nie rozbaliť – stiahni ho a otvor v počítači.
+Názvy zo starších ZIP z Windows (s diakritikou) sa zobrazia správne. Systémové súbory (<i>__MACOSX</i>, <i>.DS_Store</i>, <i>Thumbs.db</i>) sa vynechajú.</p>
+
 <h3>Informácie o súbore</h3>
 <?= fig('u-info', 'Okno Informácie: všetky údaje o súbore na jednom mieste.') ?>
 <h3>Náhľad</h3>
@@ -449,9 +460,18 @@ medzi účtami potom prepínaš jedným klikom. <b>Odhlásiť všetky</b> odhlá
 <h3>Upozornenia</h3>
 <p>Zvonček hore ukazuje nové udalosti: zdieľanie, zapnutie či vypnutie dvojstupňového overenia, nahratie cez verejný odkaz, dochádzajúce miesto, kôš pred vysypaním, staré verzie pred zmazaním, prihlásenie z nového zariadenia.
 Kliknutím na upozornenie sa presunieš na dané miesto.</p>
-<h3>Miesto na disku</h3>
-<p>Dole v menu vidíš obsadené miesto a limit. Pri 80 % ťa Cloud upozorní. Miesto uvoľníš zmazaním súborov, <b>vysypaním koša</b>,
-zmazaním starých verzií a v sekcii <b>Duplicitné súbory</b>.</p>
+<h3 id="miesto">Miesto na disku – čo zaberá miesto</h3>
+<p>Dole v menu vidíš obsadené miesto a limit. Pri 80 % ťa Cloud upozorní. Pod ním klikni na <b>Čo zaberá miesto</b>:</p>
+<?= fig('u-miesto', 'Prehľad miesta: rozdelenie podľa druhu súborov a rýchle upratovanie.') ?>
+<ul>
+  <li><b>Pruh a tabuľka</b> – koľko zaberajú fotky, videá, hudba, dokumenty, archívy, ostatné súbory, <b>staré verzie</b> a <b>kôš</b>, a koľko je voľné
+    (prejdením myšou alebo ťuknutím na pruh uvidíš presné číslo).</li>
+  <li><b>Uvoľniť miesto</b> – jedným tlačidlom <b>vyprázdniš kôš</b>, <b>zmažeš staré verzie</b> všetkých súborov (aktuálne ostanú), otvoríš <b>duplicitné súbory</b>
+    alebo prejdeš na najväčšie videá. Pred mazaním sa Cloud vždy opýta.</li>
+  <li><b>Najväčšie zložky</b> – veľkosť vrátane podzložiek; ťuknutím zložku otvoríš.</li>
+  <li><b>Najväčšie súbory</b> – s cestou; môžeš ich ukázať v zložke alebo hneď dať do koša (s možnosťou <b>Späť</b>).</li>
+</ul>
+<p>Do miesta sa počítajú aj staré verzie a súbory v koši. Súbory, ktoré ti niekto zdieľal, sa počítajú jemu.</p>
 
 <?= h2('aplikacia', 'bi-android2', 'Aplikácia pre Android') ?>
 <?= fig('m-fotky', 'Fotky v aplikácii.', 'phone') ?>

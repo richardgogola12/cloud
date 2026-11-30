@@ -56,7 +56,7 @@ function share_url(string $token): string {
 /* ==================================================================
  *  GET: sťahovanie, náhľad, miniatúry, ZIP
  * ================================================================== */
-if (in_array($action, ['download', 'thumb', 'zip'], true)) {
+if (in_array($action, ['download', 'thumb', 'zip', 'zip_entry'], true)) {
     session_write_close();
     try {
         if ($action === 'download') {
@@ -74,6 +74,20 @@ if (in_array($action, ['download', 'thumb', 'zip'], true)) {
         }
         if ($action === 'thumb') {
             send_thumb(file_access($uid, (int)($_GET['id'] ?? 0))['row']);
+        }
+        if ($action === 'zip_entry') { // jeden súbor z archívu ZIP (bez rozbalenia celého)
+            $f = file_access($uid, (int)($_GET['id'] ?? 0))['row'];
+            [$z, $tmp] = cz_open($f);
+            $i = (int)($_GET['i'] ?? -1);
+            $st = $z->statIndex($i);
+            if (!$st || str_ends_with($st['name'], '/')) throw new RuntimeException('Položka v archíve neexistuje.');
+            $name = basename(cz_safe_path(cz_entry_name($z, $i)) ?? 'subor');
+            $out = tmp_file(); $fh = fopen($out, 'wb'); $in = $z->getStream($z->getNameIndex($i));
+            if (!$in) throw new RuntimeException('Položku sa nepodarilo prečítať (zaheslovaný archív?).');
+            stream_copy_to_stream($in, $fh, (int)$st['size'] + 1); fclose($fh); fclose($in); $z->close(); if ($tmp) @unlink($tmp);
+            register_shutdown_function(fn() => @unlink($out));
+            $mime = (new finfo(FILEINFO_MIME_TYPE))->file($out) ?: 'application/octet-stream';
+            send_file($out, $name, $mime, !empty($_GET['inline']) && safe_inline($mime));
         }
         if ($action === 'zip') {
             $items = parse_items(explode(',', (string)($_GET['items'] ?? '')));
@@ -681,6 +695,65 @@ try {
         q('UPDATE ' . P . 'users SET quota_warned = 0 WHERE id = ? AND quota_warned = 1', [$uid]);
         log_action($uid, 'purge', count($items['d']) + count($items['f']) . ' položiek');
         json_out(['ok' => true, 'quota' => quota_info($user)]);
+    }
+
+    case 'zip_list': {
+        $f = file_access($uid, (int)($_POST['id'] ?? 0))['row'];
+        if ((int)$f['size'] > 4 * 1024 * 1024 * 1024) throw new RuntimeException('Archív je príliš veľký na zobrazenie obsahu.');
+        json_out(['ok' => true] + cz_entries($f));
+    }
+
+    case 'zip_extract': { // rozbaliť do novej zložky vedľa archívu (alebo do tej istej zložky)
+        $f = file_access($uid, (int)($_POST['id'] ?? 0))['row'];
+        $parent = $f['folder_id'] !== null ? (int)$f['folder_id'] : null;
+        $acc = need(folder_access($uid, $parent), 'edit');
+        $GLOBALS['CLOUD_ACT_HINT'] = 'upload';
+        if (($_POST['into'] ?? 'new') === 'here') $target = $parent;
+        else {
+            $base = clean_name(preg_replace('/\.zip$/i', '', $f['name']) ?: 'Archív'); $name = $base;
+            for ($i = 2; name_exists($acc['owner'], $parent, $name, 'd'); $i++) $name = $base . ' (' . $i . ')';
+            q("INSERT INTO $D (user_id, parent_id, name) VALUES (?,?,?)", [$acc['owner'], $parent, $name]);
+            $target = (int)db()->lastInsertId();
+            activity_by_id('create', 'd', $target);
+        }
+        try { [$nf, $nd] = cz_extract($f, $acc['owner'], $target); }
+        catch (Throwable $e) { if (($_POST['into'] ?? 'new') !== 'here') { $cnt = (int)q("SELECT COUNT(*) FROM $F WHERE folder_id = ?", [$target])->fetchColumn(); if (!$cnt) q("DELETE FROM $D WHERE id = ? AND NOT EXISTS (SELECT 1 FROM $D x WHERE x.parent_id = ?)", [$target, $target]); } throw $e; }
+        log_action($uid, 'unzip', $f['name'] . " ($nf súborov)");
+        json_out(['ok' => true, 'files' => $nf, 'folders' => $nd, 'folder' => $target, 'quota' => quota_info($user)]);
+    }
+
+    case 'zip_create': { // zbaliť vybrané položky do ZIP priamo v Cloude
+        $items = parse_items();
+        $folders = array_map(fn($id) => folder_access($uid, $id)['row'], $items['d']);
+        $files = array_map(fn($id) => file_access($uid, $id)['row'], $items['f']);
+        if (!$folders && !$files) throw new RuntimeException('Nič nie je vybrané.');
+        $parent = (int)($_POST['parent'] ?? 0) ?: null;
+        $acc = need(folder_access($uid, $parent), 'edit');
+        $name = clean_name((string)($_POST['name'] ?? '') ?: 'Archív');
+        if (!preg_match('/\.zip$/i', $name)) $name .= '.zip';
+        $base = substr($name, 0, -4);
+        for ($i = 2; name_exists($acc['owner'], $parent, $name, 'f'); $i++) $name = $base . ' (' . $i . ').zip';
+        @set_time_limit(0);
+        $tmp = build_zip($folders, $files);
+        try { check_space($acc['owner'], (int)filesize($tmp)); $r = store_file($acc['owner'], $parent, $name, $tmp, false); }
+        finally { @unlink($tmp); }
+        log_action($uid, 'zip', $name);
+        json_out(['ok' => true, 'id' => (int)$r['id'], 'name' => $name, 'quota' => quota_info($user)]);
+    }
+
+    case 'storage_stats': {
+        json_out(['ok' => true] + storage_stats($uid));
+    }
+
+    case 'versions_purge': { // zmazať staré verzie všetkých mojich súborov (aktuálne ostanú)
+        $n = 0;
+        foreach (q("SELECT * FROM $V WHERE user_id = ?", [$uid])->fetchAll() as $v) {
+            if (!q("SELECT 1 FROM $V WHERE stored_name = ? AND id <> ? UNION SELECT 1 FROM $F WHERE stored_name = ?", [$v['stored_name'], $v['id'], $v['stored_name']])->fetchColumn())
+                @unlink(storage_dir((int)$v['user_id']) . '/' . $v['stored_name']);
+            q("DELETE FROM $V WHERE id = ?", [$v['id']]); $n++;
+        }
+        log_action($uid, 'versions_purge', "$n verzií");
+        json_out(['ok' => true, 'count' => $n, 'quota' => quota_info($user)]);
     }
 
     case 'empty_trash': {

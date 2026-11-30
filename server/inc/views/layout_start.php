@@ -169,6 +169,7 @@ require __DIR__ . '/head.php';
         <?php else: ?>
           <div class="small text-body-secondary" id="quotaText">Využité <?= format_bytes($used) ?> (bez limitu)</div>
         <?php endif; ?>
+        <a class="quota-more small" href="<?= e(url('index.php#storage')) ?>" data-storage><i class="bi bi-pie-chart me-1"></i>Čo zaberá miesto</a>
         <div class="small text-body-secondary opacity-50 mt-2">verzia <?= e(APP_VERSION) ?></div>
       </div>
     </div>

@@ -106,6 +106,7 @@
     return ['bi-file-earmark-fill', 'ic-file'];
   }
   const ext = (it) => (it.name.split('.').pop() || '').toLowerCase();
+  const isZip = (it) => it && it.type === 'f' && (/\.zip$/i.test(it.name) || /^application\/(x-)?zip(-compressed)?$/.test(it.mime || '') && !/\.(docx|xlsx|pptx|odt|ods|odp|epub|apk|jar)$/i.test(it.name));
   const isText = (it) => it.type === 'f' && (/^text\//.test(it.mime) || /json|xml|javascript|x-php|x-sh|sql|x-empty/.test(it.mime)
     || /^(txt|md|csv|json|xml|html|css|js|ts|php|py|sql|sh|ini|conf|log|yml|yaml|env)$/.test(ext(it)));
   const isDocx = (it) => ext(it) === 'docx';
@@ -880,6 +881,11 @@
       state.sf = Object.fromEntries(new URLSearchParams(qi >= 0 ? raw.slice(qi + 1) : ''));
       $('#searchInput').value = state.q;
     }
+    else if (h === 'storage') { // odkaz „Čo zaberá miesto“ z inej stránky
+      state.view = 'folder'; state.folder = null;
+      try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {}
+      setTimeout(storageDialog, 300);
+    }
     else { state.view = 'folder'; state.folder = null; }
     if (state.view !== 'search') { $('#searchInput').value = ''; state.sf = {}; }
     const oc = bootstrap.Offcanvas.getInstance($('#sidebar')); oc && oc.hide();
@@ -1501,6 +1507,8 @@
           renderSheet(body, XLSX.read(buf, { type: 'array' }));
         }
       } catch (e) { body.innerHTML = '<div class="text-white text-center">' + esc(e.message || 'Náhľad zlyhal') + '</div>'; }
+    } else if (isZip(it)) {
+      zipPreview(it, body);
     } else if ((isText(it) || ext(it) === 'csv') && it.size < 2e6) {
       body.innerHTML = '<div class="spinner-border text-light"></div>';
       const r = await api('api.php?action=text', { id: it.id });
@@ -1521,6 +1529,141 @@
         + (IN_APP ? '<a class="btn btn-primary rounded-pill px-4 me-2 mb-2" href="' + appUrl('open', it) + '"><i class="bi bi-box-arrow-up-right me-2"></i>Otvoriť v aplikácii</a>' : '')
         + '<a class="btn btn-light rounded-pill px-4 mb-2" href="' + fileUrl(it.id) + '"><i class="bi bi-download me-2"></i>Stiahnuť</a></div>';
     }
+  }
+  /* ---------------- Čo zaberá miesto ---------------- */
+  document.addEventListener('click', (e) => { const a = e.target.closest('[data-storage]'); if (a) { e.preventDefault(); const oc = bootstrap.Offcanvas.getInstance($('#sidebar')); oc && oc.hide(); storageDialog(); } });
+  const ST_CATS = [['img', 'Fotky a obrázky', 'bi-image'], ['video', 'Videá', 'bi-film'], ['audio', 'Hudba a zvuk', 'bi-music-note-beamed'], ['doc', 'Dokumenty', 'bi-file-earmark-text'],
+    ['arch', 'Archívy', 'bi-file-earmark-zip'], ['other', 'Ostatné', 'bi-file-earmark'], ['versions', 'Staré verzie', 'bi-clock-history'], ['trash', 'Kôš', 'bi-trash3']];
+  async function storageDialog() {
+    $('#storageModal')?.remove();
+    document.body.insertAdjacentHTML('beforeend', '<div class="modal fade" id="storageModal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content st-root">'
+      + '<div class="modal-header border-0"><h5 class="modal-title"><i class="bi bi-pie-chart me-2"></i>Čo zaberá miesto</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>'
+      + '<div class="modal-body pt-0"><div class="text-center py-5"><div class="spinner-border text-secondary"></div></div></div></div></div></div>');
+    const el = $('#storageModal'), m = bootstrap.Modal.getOrCreateInstance(el);
+    el.addEventListener('hidden.bs.modal', () => el.remove());
+    m.show();
+    const body = el.querySelector('.modal-body');
+    const draw = async () => {
+      const r = await api('api.php?action=storage_stats', {});
+      if (!r.ok) { body.innerHTML = '<div class="alert alert-danger">' + esc(r.error) + '</div>'; return; }
+      const val = (k) => k === 'versions' ? r.versions : k === 'trash' ? r.trash : (r.by[k] || { size: 0, count: 0 });
+      const total = ST_CATS.reduce((a, [k]) => a + val(k).size, 0) || 1;
+      const scale = r.quota > 0 ? Math.max(r.quota, r.used) : total;
+      const pct = (n) => n / scale * 100;
+      const p1 = (n) => { const v = n / (r.quota > 0 ? r.quota : total) * 100; return v > 0 && v < 0.1 ? '< 0,1 %' : v.toFixed(v < 10 ? 1 : 0).replace('.', ',') + ' %'; };
+      const segs = ST_CATS.filter(([k]) => val(k).size > 0).map(([k, l]) => '<span class="st-seg" data-c="' + k + '" style="flex-basis:' + pct(val(k).size) + '%" data-tip="' + esc(l) + ' · ' + formatBytes(val(k).size) + ' · ' + p1(val(k).size) + '"></span>').join('');
+      const free = r.quota > 0 ? Math.max(0, r.quota - r.used) : 0;
+      const legend = ST_CATS.map(([k, l, ic]) => { const v = val(k); return '<div class="st-leg' + (v.size ? '' : ' st-zero') + '"><span class="st-sw" data-c="' + k + '"></span><i class="bi ' + ic + '"></i><span class="st-ln">' + l + '</span><span class="st-lc">' + (v.count ? v.count.toLocaleString('sk') + ' ' + (k === 'versions' ? 'verzií' : 'súb.') : '') + '</span><b>' + formatBytes(v.size) + '</b><span class="st-lp">' + (v.size ? p1(v.size) : '') + '</span></div>'; }).join('')
+        + (r.quota > 0 ? '<div class="st-leg"><span class="st-sw st-free"></span><i class="bi bi-circle"></i><span class="st-ln">Voľné</span><span class="st-lc"></span><b>' + formatBytes(free) + '</b><span class="st-lp">' + p1(free) + '</span></div>' : '');
+      const clean = [
+        r.trash.size ? ['trash', 'bi-trash3', 'Kôš', formatBytes(r.trash.size) + ' · ' + r.trash.count + ' súb.', 'Vyprázdniť kôš', 'danger'] : null,
+        r.versions.size ? ['versions', 'bi-clock-history', 'Staré verzie súborov', formatBytes(r.versions.size) + ' · ' + r.versions.count + ' verzií' + (r.version_days ? ' · mažú sa samy po ' + r.version_days + ' dňoch' : ''), 'Zmazať staré verzie', 'danger'] : null,
+        r.dupes.size ? ['dupes', 'bi-files', 'Duplicitné súbory', formatBytes(r.dupes.size) + ' navyše · ' + r.dupes.count + ' kópií', 'Zobraziť', 'primary'] : null,
+        (r.by.video?.size || 0) > total * 0.2 ? ['videos', 'bi-film', 'Videá', formatBytes(r.by.video.size) + ' · ' + r.by.video.count + ' videí', 'Najväčšie videá', 'primary'] : null,
+      ].filter(Boolean);
+      const maxF = Math.max(1, ...r.folders.map(f => f.size));
+      const flist = r.folders.slice(0, 12).map(f => '<a class="st-row" href="#folder/' + f.id + '" data-close><i class="bi bi-folder-fill ic-folder"></i><span class="st-rn"><span>' + esc(f.name) + '</span><small>' + esc(f.path || 'Môj disk') + ' · ' + f.count.toLocaleString('sk') + ' súb.</small><span class="st-bar"><span style="width:' + (f.size / maxF * 100) + '%"></span></span></span><b>' + formatBytes(f.size) + '</b></a>').join('');
+      const blist = r.big.map(f => { const [ic, cls] = fileIcon({ type: 'f', name: f.name, mime: f.mime }); return '<div class="st-row" data-big="' + f.id + '"><i class="bi ' + ic + ' ' + cls + '"></i><span class="st-rn"><span>' + esc(f.name) + '</span><small>' + esc(f.path || 'Môj disk') + '</small></span><b>' + formatBytes(f.size) + '</b>'
+        + '<span class="st-ra"><a class="btn btn-sm btn-light rounded-pill" href="#folder/' + f.folder + '" data-close data-flash="f:' + f.id + '" title="Ukázať v zložke"><i class="bi bi-folder2-open"></i></a><button class="btn btn-sm btn-light rounded-pill" data-del="' + f.id + '" title="Do koša"><i class="bi bi-trash3"></i></button></span></div>'; }).join('');
+      body.innerHTML = '<div class="st-hero"><div class="st-big">' + formatBytes(r.used) + '</div><div class="text-body-secondary">' + (r.quota > 0 ? 'využité z ' + formatBytes(r.quota) + ' (' + Math.round(r.used / r.quota * 100) + ' %)' : 'využité (bez limitu)') + '</div></div>'
+        + '<div class="st-stack' + (r.quota > 0 ? ' has-q' : '') + '" role="img" aria-label="Rozdelenie miesta podľa druhu súborov">' + segs + '</div><div class="st-tip d-none"></div>'
+        + '<div class="st-legend">' + legend + '</div>'
+        + (clean.length ? '<h6 class="st-h">Uvoľniť miesto</h6><div class="st-clean">' + clean.map(([k, ic, t, d, b, cls]) => '<div class="st-card"><i class="bi ' + ic + '"></i><div class="flex-grow-1"><div class="fw-semibold">' + t + '</div><div class="small text-body-secondary">' + d + '</div></div><button class="btn btn-sm btn-outline-' + cls + ' rounded-pill" data-clean="' + k + '">' + b + '</button></div>').join('') + '</div>' : '')
+        + (flist ? '<h6 class="st-h">Najväčšie zložky</h6><div class="st-list">' + flist + '</div>' : '')
+        + (blist ? '<h6 class="st-h">Najväčšie súbory</h6><div class="st-list" id="stBig">' + blist + '</div>' : '')
+        + '<p class="small text-body-secondary mt-3 mb-0">Do miesta sa počítajú aj staré verzie a súbory v koši. Zdieľané so mnou sa počítajú vlastníkovi.</p>';
+      // popis pri prejdení / ťuknutí na úsek
+      const tip = body.querySelector('.st-tip'), stack = body.querySelector('.st-stack');
+      const showTip = (s) => { if (!s) { tip.classList.add('d-none'); return; } tip.textContent = s.dataset.tip; tip.classList.remove('d-none'); const sr = s.getBoundingClientRect(), br = stack.getBoundingClientRect(); tip.style.left = Math.max(0, Math.min(br.width - tip.offsetWidth, sr.left - br.left + sr.width / 2 - tip.offsetWidth / 2)) + 'px'; stack.querySelectorAll('.st-seg').forEach(x => x.classList.toggle('dim', x !== s)); };
+      stack.addEventListener('pointermove', (e) => showTip(e.target.closest('.st-seg')));
+      stack.addEventListener('pointerleave', () => { showTip(null); stack.querySelectorAll('.st-seg').forEach(x => x.classList.remove('dim')); });
+    };
+    body.addEventListener('click', async (e) => {
+      const c = e.target.closest('[data-close]');
+      if (c) { if (c.dataset.flash) flashLater(c.dataset.flash); m.hide(); return; }
+      const cl = e.target.closest('[data-clean]');
+      if (cl) {
+        const k = cl.dataset.clean;
+        if (k === 'dupes') { m.hide(); location.hash = 'dupes'; return; }
+        if (k === 'videos') { const v = body.querySelector('#stBig'); v && v.scrollIntoView({ behavior: 'smooth' }); return; }
+        if (k === 'trash') { if (!await Cloud.confirm('Vyprázdniť kôš?', 'Súbory v koši sa natrvalo zmažú. Nedá sa to vrátiť.', 'Vyprázdniť')) return; const r = await api('api.php?action=empty_trash', {}); if (!r.ok) return toast(r.error, 'danger'); toast('Kôš je prázdny', 'success'); if (r.quota) updateQuota(r.quota); }
+        if (k === 'versions') { if (!await Cloud.confirm('Zmazať staré verzie?', 'Zmažú sa všetky staršie verzie tvojich súborov. Aktuálne súbory ostanú. Nedá sa to vrátiť.', 'Zmazať verzie')) return; const r = await api('api.php?action=versions_purge', {}); if (!r.ok) return toast(r.error, 'danger'); toast('Zmazaných ' + r.count + ' verzií', 'success'); if (r.quota) updateQuota(r.quota); }
+        body.innerHTML = '<div class="text-center py-5"><div class="spinner-border text-secondary"></div></div>'; draw(); if (state.view === 'trash') load(true);
+        return;
+      }
+      const d = e.target.closest('[data-del]');
+      if (d) {
+        const r = await api('api.php?action=delete', { items: 'f:' + d.dataset.del });
+        if (!r.ok) return toast(r.error, 'danger');
+        const row = d.closest('.st-row'); row.classList.add('st-gone');
+        toastUndo('Presunuté do koša', async () => { await api('api.php?action=restore', { items: 'f:' + d.dataset.del }); row.classList.remove('st-gone'); load(true); });
+        load(true);
+      }
+    });
+    draw();
+  }
+
+  /* ---------------- archívy ZIP ---------------- */
+  async function zipPreview(it, body) {
+    body.innerHTML = '<div class="spinner-border text-light"></div>';
+    const r = await api('api.php?action=zip_list', { id: it.id });
+    if (!body.isConnected) return;
+    if (!r.ok) { body.innerHTML = '<div class="text-white text-center">' + esc(r.error) + '</div>'; return; }
+    const canEdit = (PERM[it.perm] || 3) >= 2;
+    // stromček: zložky z ciest, aj keď ich archív samostatne neuvádza
+    const tree = { dirs: {}, files: [] };
+    r.entries.forEach(e => {
+      const parts = e.name.split('/').filter(Boolean); let n = tree;
+      (e.dir ? parts : parts.slice(0, -1)).forEach(p => { n = n.dirs[p] || (n.dirs[p] = { dirs: {}, files: [], size: 0, cnt: 0 }); });
+      if (!e.dir) n.files.push(e);
+    });
+    const sum = (n) => { let s2 = 0, c = 0; Object.values(n.dirs).forEach(d => { const [a, b] = sum(d); s2 += a; c += b; }); n.files.forEach(f => { s2 += f.size; c++; }); n.size = s2; n.cnt = c; return [s2, c]; };
+    sum(tree);
+    const guess = (n) => { const x = (n.split('.').pop() || '').toLowerCase(); return /^(jpe?g|png|gif|webp|bmp|heic|heif|svg|tiff?)$/.test(x) ? 'image/x' : /^(mp4|mov|mkv|avi|webm|m4v|3gp)$/.test(x) ? 'video/x' : /^(mp3|m4a|wav|flac|ogg|aac|opus)$/.test(x) ? 'audio/x' : x === 'pdf' ? 'application/pdf' : /^(txt|md|log|ini|cfg)$/.test(x) ? 'text/plain' : ''; };
+    const fake = (e) => ({ type: 'f', name: e.name.split('/').pop(), mime: guess(e.name) });
+    const row = (e, depth) => {
+      const [ic, cls] = fileIcon(fake(e));
+      return '<div class="zip-row" style="--d:' + depth + '"><i class="bi ' + ic + ' ' + cls + '"></i><span class="zip-n" title="' + esc(e.name) + '">' + esc(e.name.split('/').pop()) + '</span><span class="zip-s">' + formatBytes(e.size) + '</span>'
+        + (e.safe ? '<a class="zip-dl" href="' + base + 'api.php?action=zip_entry&id=' + it.id + '&i=' + e.i + '" title="Stiahnuť tento súbor"><i class="bi bi-download"></i></a>' : '<span class="zip-dl"></span>') + '</div>';
+    };
+    const dirHtml = (n, depth) => Object.keys(n.dirs).sort((a, b) => a.localeCompare(b, 'sk')).map(k => {
+      const d = n.dirs[k];
+      return '<details class="zip-dir"' + (depth < 1 ? ' open' : '') + '><summary style="--d:' + depth + '"><i class="bi bi-folder-fill ic-folder"></i><span class="zip-n">' + esc(k) + '</span><span class="zip-s">' + d.cnt + ' · ' + formatBytes(d.size) + '</span><span class="zip-dl"></span></summary>'
+        + dirHtml(d, depth + 1) + '</details>';
+    }).join('') + n.files.sort((a, b) => a.name.localeCompare(b.name, 'sk')).map(e => row(e, depth)).join('');
+    const ratio = it.size ? Math.round(100 - it.size / Math.max(1, r.total) * 100) : 0;
+    body.innerHTML = '<div class="zip-view"><div class="zip-head"><div><div class="fw-semibold"><i class="bi bi-file-earmark-zip-fill ic-zip me-1"></i>' + esc(it.name) + '</div>'
+      + '<div class="small text-body-secondary">' + tree.cnt + ' ' + (tree.cnt === 1 ? 'súbor' : tree.cnt < 5 ? 'súbory' : 'súborov') + ' · po rozbalení ' + formatBytes(r.total) + (ratio > 0 ? ' · skomprimované o ' + ratio + ' %' : '') + (r.more ? ' · zobrazených prvých 20 000' : '') + '</div></div>'
+      + (canEdit && !r.encrypted ? '<div class="zip-acts"><button class="btn btn-primary btn-sm rounded-pill px-3" data-unzip="new"><i class="bi bi-box-arrow-up me-1"></i>Rozbaliť do zložky</button><button class="btn btn-light btn-sm rounded-pill px-3" data-unzip="here">Rozbaliť sem</button></div>' : '')
+      + '</div>' + (r.encrypted ? '<div class="alert alert-warning py-2 small mx-3"><i class="bi bi-lock me-1"></i>Archív je zaheslovaný – v Cloude ho rozbaliť nejde, stiahni ho a otvor v počítači.</div>' : '')
+      + '<div class="zip-list">' + (dirHtml(tree, 0) || '<div class="text-center text-body-secondary p-4">Archív je prázdny.</div>') + '</div></div>';
+    body.querySelectorAll('[data-unzip]').forEach(b => b.onclick = () => unzip(it, b.dataset.unzip, true));
+  }
+  async function unzipDialog(it) {
+    const r = await Cloud.confirm('Rozbaliť „' + it.name + '“?', 'Súbory z archívu sa uložia do novej zložky „' + it.name.replace(/\.zip$/i, '') + '“ vedľa archívu. Archív ostane.', 'Rozbaliť', false, 'Rozbaliť sem');
+    if (r === false || r === null || r === undefined) return;
+    unzip(it, r === 'alt' ? 'here' : 'new');
+  }
+  async function unzip(it, into, fromPreview) {
+    const t = toast('Rozbaľujem ' + it.name + '…', 'info');
+    const r = await api('api.php?action=zip_extract', { id: it.id, into });
+    if (!r.ok) return toast(r.error, 'danger');
+    toast('Rozbalené: ' + r.files + ' ' + (r.files === 1 ? 'súbor' : r.files < 5 ? 'súbory' : 'súborov') + (r.folders ? ', ' + r.folders + ' zlož' + (r.folders === 1 ? 'ka' : r.folders < 5 ? 'ky' : 'iek') : ''), 'success');
+    if (r.quota) updateQuota(r.quota);
+    if (fromPreview) bootstrap.Modal.getInstance($('#previewModal'))?.hide();
+    if (into === 'new' && r.folder) { flashLater('d:' + r.folder); load(true); } else load(true);
+  }
+  async function zipItems(items) {
+    const def = items.length === 1 ? items[0].name.replace(/\.[^.]+$/, '') : (state.view === 'folder' && state.crumbs?.length ? state.crumbs[state.crumbs.length - 1].name : 'Archív');
+    const name = await Cloud.prompt('Zbaliť do ZIP', (def || 'Archív') + '.zip', 'Zbaliť');
+    if (!name) return;
+    const parent = state.view === 'folder' ? (state.folder || '') : (items[0].folder_id || '');
+    toast('Balím ' + items.length + ' ' + (items.length === 1 ? 'položku' : items.length < 5 ? 'položky' : 'položiek') + '…', 'info');
+    const r = await api('api.php?action=zip_create', { items: keysOf(items).join(','), parent, name });
+    if (!r.ok) return toast(r.error, 'danger');
+    toast('Vytvorený archív ' + r.name, 'success');
+    if (r.quota) updateQuota(r.quota);
+    flashLater('f:' + r.id); load(true);
   }
   function renderSheet(body, wb) {
     body.innerHTML = '<div class="sheet-preview"><div class="sheet-tabs"></div><div class="sheet-body"></div></div>';
@@ -1645,7 +1788,7 @@
     const trash = state.view === 'trash';
     const minPerm = items.reduce((m, i) => Math.min(m, PERM[i.perm] || 1), 3);
     const vis = {
-      open: single && !trash, openapp: IN_APP && single && !trash && single.type === 'f', send: IN_APP && single && !trash && single.type === 'f', edit: single && !trash && (isText(single) || isSheetEditable(single) || isDocEditable(single) || CloudImageEditor.canEdit(single)) && minPerm >= 2, download: !trash, jpg: !trash && !!single && CloudHeic.isHeic(single),
+      open: single && !trash, openapp: IN_APP && single && !trash && single.type === 'f', send: IN_APP && single && !trash && single.type === 'f', edit: single && !trash && (isText(single) || isSheetEditable(single) || isDocEditable(single) || CloudImageEditor.canEdit(single)) && minPerm >= 2, download: !trash, jpg: !trash && !!single && CloudHeic.isHeic(single), unzip: !trash && !!single && isZip(single), zipit: !trash && !(single && isZip(single)),
       share: single && !trash && minPerm === 3, rename: single && !trash && minPerm >= 2, move: !trash && minPerm >= 2,
       copy: !trash && !items.some(i => i.type === 'd'), star: !trash && minPerm === 3, versions: single && !trash && single.type === 'f',
       pin: single && !trash && single.type === 'd',
@@ -1674,7 +1817,7 @@
     const a = e.target.closest('[data-ctx]'); if (!a) return;
     e.preventDefault(); hideCtx();
     const it = ctxItems[0], items = ctxItems;
-    ({ open: () => open(it), openapp: () => { location.href = appUrl('open', it); }, send: () => { location.href = appUrl('send', it); }, edit: () => isSheetEditable(it) ? editSheet(it) : isDocEditable(it) ? editDoc(it) : CloudImageEditor.canEdit(it) ? editImage(it) : editText(it), download: () => download(items), jpg: () => heicJpg(it), share: () => share(it), rename: () => rename(it),
+    ({ open: () => open(it), openapp: () => { location.href = appUrl('open', it); }, send: () => { location.href = appUrl('send', it); }, edit: () => isSheetEditable(it) ? editSheet(it) : isDocEditable(it) ? editDoc(it) : CloudImageEditor.canEdit(it) ? editImage(it) : editText(it), download: () => download(items), jpg: () => heicJpg(it), unzip: () => unzipDialog(it), zipit: () => zipItems(items), share: () => share(it), rename: () => rename(it),
        move: () => moveDialog(items, 'move'), copy: () => moveDialog(items, 'copy'), star: () => star(items), versions: () => versions(it), pin: () => togglePin(it),
        info: () => info(it), tags: () => tagsDialog(items), restore: () => restore(items), leave: () => leave(items), delete: () => del(items), purge: () => purge(items),
        albumadd: () => albumAddDialog(items), albumremove: () => albumRemove(items), albumcover: () => albumCover(it),
