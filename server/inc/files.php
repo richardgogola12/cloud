@@ -1068,8 +1068,9 @@ function storage_stats(int $uid): array {
     $tot = []; $tcnt = [];
     foreach ($own as $id => $sz) { $seen = 0; for ($x = $id; $x && isset($par[$x]) && $seen++ < 100; $x = $par[$x]) { $tot[$x] = ($tot[$x] ?? 0) + $sz; $tcnt[$x] = ($tcnt[$x] ?? 0) + ($cnt[$id] ?? 0); } }
     arsort($tot);
-    $folders = []; $fp = folder_paths($uid, array_slice(array_keys($tot), 0, 40));
-    foreach (array_slice($tot, 0, 40, true) as $id => $sz) $folders[] = ['id' => $id, 'name' => $nm[$id] ?? '', 'path' => $fp[$id] ?? '', 'size' => $sz, 'count' => $tcnt[$id] ?? 0, 'top' => ($par[$id] ?? 0) === 0];
+    $folders = []; $top40 = array_slice($tot, 0, 40, true);
+    $fp = folder_paths($uid, array_values(array_unique(array_filter(array_map(fn($id) => $par[$id] ?? 0, array_keys($top40)))))); // cesta = nadradená zložka
+    foreach ($top40 as $id => $sz) $folders[] = ['id' => $id, 'name' => $nm[$id] ?? '', 'path' => ($par[$id] ?? 0) ? ($fp[$par[$id]] ?? '') : 'Môj disk', 'size' => $sz, 'count' => $tcnt[$id] ?? 0, 'top' => ($par[$id] ?? 0) === 0];
     $u = q('SELECT * FROM ' . P . 'users WHERE id = ?', [$uid])->fetch();
     return ['by' => $by, 'trash' => ['count' => (int)$trash['n'], 'size' => (int)$trash['s']], 'versions' => ['count' => (int)$ver['n'], 'size' => (int)$ver['s']],
         'dupes' => ['count' => $dupN, 'size' => $dup], 'big' => $bigOut, 'folders' => $folders, 'used' => used_space($uid), 'quota' => (int)$u['quota'],
