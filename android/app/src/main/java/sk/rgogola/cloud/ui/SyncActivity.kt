@@ -269,6 +269,8 @@ class SyncActivity : AppCompatActivity() {
                         .show()
                 }
             }
+            ib.pairDelay.text = "Nahrať až po ${p.uploadDelay} s"
+            ib.pairDelay.setOnClickListener { editDelay(p) }
             ib.root.setOnClickListener { showErrors(p.id, p.localName) }
             ib.pairRequeue.setOnClickListener {
                 MaterialAlertDialogBuilder(this)
@@ -343,6 +345,37 @@ class SyncActivity : AppCompatActivity() {
         }
     }
 
+    /** Oneskorenie nahratia pre zložku: 1–250 s (predvolené 10 s). */
+    private fun editDelay(p: sk.rgogola.cloud.sync.SyncPair) {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val box = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        val label = android.widget.TextView(this)
+        val slider = com.google.android.material.slider.Slider(this).apply {
+            valueFrom = 1f; valueTo = 250f; stepSize = 1f; value = p.uploadDelay.coerceIn(1, 250).toFloat()
+            setLabelFormatter { v -> "${v.toInt()} s" }
+            contentDescription = "Oneskorenie nahratia v sekundách"
+        }
+        val note = android.widget.TextView(this).apply {
+            text = "Nový alebo zmenený súbor v zložke „${p.localName}“ sa nahrá až po tomto čase. Ak ho medzitým zmažeš (napr. nepodarený screenshot), do cloudu sa nedostane."
+            setTextColor(androidx.core.content.ContextCompat.getColor(this@SyncActivity, sk.rgogola.cloud.R.color.ink_muted)); textSize = 13f
+        }
+        fun upd() { label.text = "Nahrať až po ${slider.value.toInt()} s" }
+        slider.addOnChangeListener { _, _, _ -> upd() }
+        upd()
+        box.addView(label); box.addView(slider); box.addView(note)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Kedy nahrať nový súbor")
+            .setView(box)
+            .setPositiveButton("Uložiť") { _, _ ->
+                db.setPairDelay(p.id, slider.value.toInt())
+                CloudApp.kick(applicationContext)
+                refreshPairs()
+            }
+            .setNeutralButton("Predvolené (10 s)") { _, _ -> db.setPairDelay(p.id, 10); refreshPairs() }
+            .setNegativeButton("Zrušiť", null)
+            .show()
+    }
+
     private fun pickRemote(uri: Uri, localName: String, folders: List<RemoteFolder>) {
         val newOpt = RemoteFolder(-1, "＋ Nová zložka „$localName“ v Môj disk", false)
         val all = listOf(newOpt) + folders
@@ -353,6 +386,8 @@ class SyncActivity : AppCompatActivity() {
         val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_single_choice, shown.map { it.path }.toMutableList())
         db2.list.adapter = adapter
         db2.list.setItemChecked(0, true)
+        db2.delay.setLabelFormatter { v -> "${v.toInt()} s" }
+        db2.delay.addOnChangeListener { _, v, _ -> db2.delayLabel.text = "Nahrať až po ${v.toInt()} s" }
         db2.list.setOnItemClickListener { _, _, pos, _ -> selected = shown[pos] }
         db2.search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) {}
@@ -371,13 +406,14 @@ class SyncActivity : AppCompatActivity() {
             .setView(db2.root)
             .setPositiveButton("Uložiť") { _, _ ->
                 val del = db2.deleteAfter.isChecked
-                if (!del) { savePair(uri, localName, selected ?: newOpt, db2.includeExisting.isChecked, false); return@setPositiveButton }
+                val dl = db2.delay.value.toInt()
+                if (!del) { savePair(uri, localName, selected ?: newOpt, db2.includeExisting.isChecked, false, dl); return@setPositiveButton }
                 if (!canWrite(uri.toString())) Toast.makeText(this, "Android nedovolil mazať v tejto zložke – súbory sa budú iba nahrávať.", Toast.LENGTH_LONG).show()
                 MaterialAlertDialogBuilder(this)
                     .setTitle("Mazať po nahratí?")
                     .setMessage("Každý súbor zo zložky „$localName“ sa po úspešnom nahratí do cloudu zmaže z telefónu. Zmaže sa iba súbor, ktorý je v cloude celý a odvtedy sa nezmenil.")
-                    .setPositiveButton("Áno, mazať") { _, _ -> savePair(uri, localName, selected ?: newOpt, db2.includeExisting.isChecked, canWrite(uri.toString())) }
-                    .setNegativeButton("Iba nahrávať") { _, _ -> savePair(uri, localName, selected ?: newOpt, db2.includeExisting.isChecked, false) }
+                    .setPositiveButton("Áno, mazať") { _, _ -> savePair(uri, localName, selected ?: newOpt, db2.includeExisting.isChecked, canWrite(uri.toString()), dl) }
+                    .setNegativeButton("Iba nahrávať") { _, _ -> savePair(uri, localName, selected ?: newOpt, db2.includeExisting.isChecked, false, dl) }
                     .show()
             }
             .setNegativeButton("Zrušiť") { _, _ ->
@@ -386,7 +422,7 @@ class SyncActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun savePair(uri: Uri, localName: String, target: RemoteFolder, includeExisting: Boolean, deleteAfter: Boolean) {
+    private fun savePair(uri: Uri, localName: String, target: RemoteFolder, includeExisting: Boolean, deleteAfter: Boolean, uploadDelay: Int = 10) {
         lifecycleScope.launch {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
@@ -401,7 +437,7 @@ class SyncActivity : AppCompatActivity() {
             }
             res.onFailure { Toast.makeText(this@SyncActivity, "Chyba: ${it.message}", Toast.LENGTH_LONG).show() }
             res.onSuccess { f ->
-                db.addPair(uri.toString(), localName, f.id, f.path, includeExisting, deleteAfter)
+                db.addPair(uri.toString(), localName, f.id, f.path, includeExisting, deleteAfter, uploadDelay)
                 prefs.syncEnabled = true
                 b.swEnabled.isChecked = true
                 CloudApp.kick(applicationContext, syncNow = true)

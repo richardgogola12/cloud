@@ -46,4 +46,29 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Po nahratí súbory zmazať z telefónu (uvoľní miesto)" />
+
+    <TextView
+        android:id="@+id/delayLabel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="Nahrať až po 10 s" />
+
+    <com.google.android.material.slider.Slider
+        android:id="@+id/delay"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:contentDescription="Oneskorenie nahratia v sekundách"
+        android:stepSize="1"
+        android:value="10"
+        android:valueFrom="1"
+        android:valueTo="250" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:text="Nový súbor (napr. screenshot) sa nahrá až po tomto čase. Ak ho medzitým zmažeš, do cloudu sa nedostane."
+        android:textColor="@color/ink_muted"
+        android:textSize="13sp" />
 </LinearLayout>

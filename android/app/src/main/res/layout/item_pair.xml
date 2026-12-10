@@ -66,6 +66,16 @@
                 android:textSize="14sp"
                 android:text="Po nahratí zmazať z telefónu" />
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/pairDelay"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:minWidth="0dp"
+                android:paddingStart="0dp"
+                android:text="Nahrať až po 10 s"
+                app:icon="@drawable/ic_timer"
+                app:iconSize="18dp" />
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/pairRequeue"
                 style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"

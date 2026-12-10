@@ -109,12 +109,19 @@ class SyncService : Service() {
         trigger.trySend(Unit) // prvý beh hneď po štarte
         while (scope.isActive) {
             val prefs = Prefs(this)
-            withTimeoutOrNull(prefs.intervalMin.coerceAtLeast(1) * 60_000L) { trigger.receive() }
-            delay(4000) // zoskup viac zmien naraz
+            // čakanie na zmenu, pravidelný interval alebo na súbor s oneskoreným nahratím (podľa nastavenia zložky)
+            val dueIn = SyncEngine.nextDue.let { if (it > 0) (it - System.currentTimeMillis()).coerceAtLeast(0) + 300 else Long.MAX_VALUE }
+            val got = withTimeoutOrNull(minOf(prefs.intervalMin.coerceAtLeast(1) * 60_000L, dueIn)) { trigger.receive() } != null
+            val dueRun = !got && SyncEngine.nextDue in 1..System.currentTimeMillis()
+            if (!dueRun) delay(4000) // zoskup viac zmien naraz
             while (trigger.tryReceive().isSuccess) { /* vyprázdni */ }
-            // pri tisíckach súborov neprehľadávaj pri každej zmene v galérii – najviac raz za minútu (ručné spustenie hneď)
+            // pri tisíckach súborov neprehľadávaj pri každej zmene v galérii – najviac raz za minútu (ručné spustenie a dozretý súbor hneď)
             val since = System.currentTimeMillis() - lastRun
-            if (!manual && lastRun > 0 && since < 60_000) delay(60_000 - since)
+            if (!manual && !dueRun && lastRun > 0 && since < 60_000) {
+                val wait = 60_000 - since
+                val d = SyncEngine.nextDue
+                delay(if (d > 0) minOf(wait, (d - System.currentTimeMillis()).coerceAtLeast(0) + 300) else wait)
+            }
             manual = false
             lastRun = System.currentTimeMillis()
             if (!shouldRun(this)) { stopSelf(); return }

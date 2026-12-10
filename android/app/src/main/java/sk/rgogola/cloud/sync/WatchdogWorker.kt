@@ -30,7 +30,13 @@ class WatchdogWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
             val started = try {
                 ContextCompat.startForegroundService(ctx, Intent(ctx, SyncService::class.java)); true
             } catch (e: Exception) { false }
-            if (!started) SyncEngine.run(ctx)
+            if (!started) {
+                SyncEngine.run(ctx)
+                // služba nebeží – súbory s oneskorením nahrá ďalší beh v čase, keď dozrejú
+                val d = SyncEngine.nextDue
+                if (d > 0) WorkManager.getInstance(ctx).enqueueUniqueWork("cloud-sync-due", ExistingWorkPolicy.REPLACE,
+                    OneTimeWorkRequestBuilder<WatchdogWorker>().setInitialDelay((d - System.currentTimeMillis()).coerceAtLeast(1000) + 500, TimeUnit.MILLISECONDS).build())
+            }
         }
         NotifPoller.poll(ctx)
         SyncWidget.updateAll(ctx)

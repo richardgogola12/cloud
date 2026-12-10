@@ -34,6 +34,8 @@ object SyncEngine {
     @Volatile var progressPct: Int? = null
         private set
     @Volatile var currentFile: String? = null
+    /** kedy dozrie najbližší súbor, ktorý čaká na oneskorené nahratie (0 = žiadny) */
+    @Volatile var nextDue: Long = 0
         private set
     private var lastWidget = 0L
 
@@ -95,6 +97,7 @@ object SyncEngine {
     }
 
     private suspend fun doRun(ctx: Context, progress: ((String, Int?) -> Unit)?) {
+        nextDue = 0
         val prefs = Prefs(ctx)
         val db = SyncDb.get(ctx)
         if (!prefs.loggedIn) { setStatus(ctx, "Nie si prihlásený"); return }
@@ -152,12 +155,20 @@ object SyncEngine {
         }
 
         // 2) nahrávanie
-        val todo = validPairs.flatMap { p -> db.pendingFiles(p.id).map { p to it } }
+        // oneskorenie podľa zložky: nový súbor (napr. screenshot) sa nahrá až po X sekundách – ak ho medzitým zmažeš, nenahrá sa vôbec
+        val now0 = System.currentTimeMillis()
+        var due = 0L
+        val todo = validPairs.flatMap { p -> db.pendingFiles(p.id).map { p to it } }.filter { (p, r) ->
+            val since = maxOf(r.seen, if (r.mtime <= now0) r.mtime else 0L) // dátum v budúcnosti neblokuje
+            val ready = since + p.uploadDelay * 1000L
+            if (ready > now0) { if (due == 0L || ready < due) due = ready; false } else true
+        }
+        nextDue = due
+        val waiting = db.totalPending() - todo.size
         var n = 0; var ok = 0; var failed = 0; var deleted = 0
         for ((pair, row) in todo) {
             if (!prefs.syncEnabled || !prefs.loggedIn) break
             if (!networkOk(ctx, prefs.wifiOnly)) { setStatus(ctx, "Prerušené – čaká sa na pripojenie"); return }
-            if (System.currentTimeMillis() - row.mtime in 0 until 5000) continue // súbor sa ešte zapisuje (dátum v budúcnosti neblokuje)
             n++
             val name = row.rel.substringAfterLast('/')
             val label = "Nahrávam $n/${todo.size}: $name"
@@ -202,6 +213,7 @@ object SyncEngine {
         prefs.authError = false
         val pending = db.totalPending()
         setStatus(ctx, when {
+            ok == 0 && failed == 0 && waiting > 0 && due > 0 -> "Čaká na nahratie: $waiting (o ${((due - System.currentTimeMillis()) / 1000).coerceAtLeast(1)} s)"
             ok == 0 && failed == 0 && pending == 0 -> "Všetko je synchronizované"
             failed > 0 -> "Nahraté: $ok, chyby: $failed (skúsim znova)"
             pending > 0 -> "Nahraté: $ok, čaká: $pending"

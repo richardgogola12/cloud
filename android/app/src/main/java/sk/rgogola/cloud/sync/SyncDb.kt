@@ -17,6 +17,8 @@ data class SyncPair(
     val lastError: String?,
     /** po úspešnom nahratí súbor zmazať z telefónu */
     val deleteAfter: Boolean = false,
+    /** koľko sekúnd počkať, kým sa nový / zmenený súbor nahrá (1–250) – napr. screenshot, ktorý hneď zmažeš */
+    val uploadDelay: Int = 10,
 )
 
 data class PairStats(val done: Int, val pending: Int, val errors: Int, val skipped: Int = 0)
@@ -24,7 +26,7 @@ data class PairStats(val done: Int, val pending: Int, val errors: Int, val skipp
 data class LogEntry(val ts: Long, val msg: String, val ok: Boolean)
 
 /** Lokálna databáza: páry zložiek (telefón → cloud) a stav nahratých súborov. */
-class SyncDb private constructor(ctx: Context, name: String) : SQLiteOpenHelper(ctx.applicationContext, name, null, 2) {
+class SyncDb private constructor(ctx: Context, name: String) : SQLiteOpenHelper(ctx.applicationContext, name, null, 3) {
 
     companion object {
         @Volatile private var inst: SyncDb? = null
@@ -56,7 +58,7 @@ class SyncDb private constructor(ctx: Context, name: String) : SQLiteOpenHelper(
             remote_id INTEGER NOT NULL, remote_name TEXT NOT NULL,
             enabled INTEGER NOT NULL DEFAULT 1, include_existing INTEGER NOT NULL DEFAULT 0,
             initialized INTEGER NOT NULL DEFAULT 0, last_error TEXT, created INTEGER NOT NULL,
-            delete_after INTEGER NOT NULL DEFAULT 0)""")
+            delete_after INTEGER NOT NULL DEFAULT 0, upload_delay INTEGER NOT NULL DEFAULT 10)""")
         db.execSQL("""CREATE TABLE files (
             pair_id INTEGER NOT NULL, rel TEXT NOT NULL, doc_uri TEXT NOT NULL,
             size INTEGER NOT NULL, mtime INTEGER NOT NULL, state INTEGER NOT NULL DEFAULT 0,
@@ -67,6 +69,7 @@ class SyncDb private constructor(ctx: Context, name: String) : SQLiteOpenHelper(
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) db.execSQL("ALTER TABLE pairs ADD COLUMN delete_after INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 3) db.execSQL("ALTER TABLE pairs ADD COLUMN upload_delay INTEGER NOT NULL DEFAULT 10")
     }
 
     // ---------------- páry ----------------
@@ -85,23 +88,29 @@ class SyncDb private constructor(ctx: Context, name: String) : SQLiteOpenHelper(
                     c.getInt(c.getColumnIndexOrThrow("initialized")) == 1,
                     c.getString(c.getColumnIndexOrThrow("last_error")),
                     c.getInt(c.getColumnIndexOrThrow("delete_after")) == 1,
+                    c.getInt(c.getColumnIndexOrThrow("upload_delay")).coerceIn(1, 250),
                 )
             }
         }
         return out
     }
 
-    fun addPair(treeUri: String, localName: String, remoteId: Int, remoteName: String, includeExisting: Boolean, deleteAfter: Boolean = false): Long =
+    fun addPair(treeUri: String, localName: String, remoteId: Int, remoteName: String, includeExisting: Boolean, deleteAfter: Boolean = false, uploadDelay: Int = 10): Long =
         writableDatabase.insert("pairs", null, ContentValues().apply {
             put("tree_uri", treeUri); put("local_name", localName)
             put("remote_id", remoteId); put("remote_name", remoteName)
             put("include_existing", if (includeExisting) 1 else 0)
             put("delete_after", if (deleteAfter) 1 else 0)
+            put("upload_delay", uploadDelay.coerceIn(1, 250))
             put("created", System.currentTimeMillis())
         })
 
     fun setPairEnabled(id: Long, enabled: Boolean) {
         writableDatabase.execSQL("UPDATE pairs SET enabled = ? WHERE id = ?", arrayOf<Any>(if (enabled) 1 else 0, id))
+    }
+
+    fun setPairDelay(id: Long, sec: Int) {
+        writableDatabase.execSQL("UPDATE pairs SET upload_delay = ? WHERE id = ?", arrayOf<Any>(sec.coerceIn(1, 250), id))
     }
 
     fun setPairDeleteAfter(id: Long, on: Boolean) {
@@ -153,7 +162,8 @@ class SyncDb private constructor(ctx: Context, name: String) : SQLiteOpenHelper(
     }
 
     // ---------------- súbory ----------------
-    data class FileRow(val rel: String, val docUri: String, val size: Long, val mtime: Long, val state: Int, val uploadId: String?)
+    /** seen = kedy aplikácia súbor (alebo jeho zmenu) uvidela – od toho sa počíta oneskorenie nahratia */
+    data class FileRow(val rel: String, val docUri: String, val size: Long, val mtime: Long, val state: Int, val uploadId: String?, val seen: Long = 0)
 
     fun files(pairId: Long): Map<String, FileRow> {
         val out = HashMap<String, FileRow>()
@@ -165,9 +175,9 @@ class SyncDb private constructor(ctx: Context, name: String) : SQLiteOpenHelper(
 
     fun pendingFiles(pairId: Long): List<FileRow> {
         val out = ArrayList<FileRow>()
-        readableDatabase.rawQuery("SELECT rel, doc_uri, size, mtime, state, upload_id FROM files WHERE pair_id = ? AND state IN (?, ?) ORDER BY mtime",
+        readableDatabase.rawQuery("SELECT rel, doc_uri, size, mtime, state, upload_id, updated FROM files WHERE pair_id = ? AND state IN (?, ?) ORDER BY mtime",
             arrayOf(pairId.toString(), ST_PENDING.toString(), ST_ERROR.toString())).use { c ->
-            while (c.moveToNext()) out += FileRow(c.getString(0), c.getString(1), c.getLong(2), c.getLong(3), c.getInt(4), c.getString(5))
+            while (c.moveToNext()) out += FileRow(c.getString(0), c.getString(1), c.getLong(2), c.getLong(3), c.getInt(4), c.getString(5), c.getLong(6))
         }
         return out
     }

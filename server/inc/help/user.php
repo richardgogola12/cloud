@@ -491,6 +491,9 @@ Nové fotky a súbory sa nahrajú hneď, ako vzniknú. Nastaviť môžeš:</p>
   <li><b>Nahrávať iba cez Wi-Fi</b> – šetrí mobilné dáta,</li>
   <li><b>Kontrola zmien</b> každých 5 minút až 3 hodiny,</li>
   <li><b>Widget</b> na plochu so stavom synchronizácie,</li>
+  <li><b>Nahrať až po … s</b> – pri každej zložke zvlášť nastavíš posuvníkom <b>1 až 250 sekúnd</b> (predvolené <b>10 s</b>), koľko má aplikácia počkať,
+    kým nový alebo zmenený súbor nahrá. Keď napr. urobíš screenshot a hneď ho zmažeš, do Cloudu sa vôbec nedostane. Nastavuje sa pri pridaní zložky
+    alebo tlačidlom <i class="bi bi-stopwatch"></i> <b>Nahrať až po … s</b> pri zložke. Kým súbor čaká, v stave je „Čaká na nahratie: N (o X s)“.</li>
   <li><b>Po nahratí zmazať z telefónu</b> – nastavuje sa pri každej zložke zvlášť (pri pridaní zložky alebo zaškrtnutím pri zložke). Súbor sa z telefónu zmaže až vtedy,
     keď je v Cloude celý, a iba ak sa odvtedy nezmenil. Pri zapnutí môžeš hneď zmazať aj súbory, ktoré už boli nahraté – uvoľníš tak miesto v telefóne.
     Pri staršie pridanej zložke ťa aplikácia požiada, aby si ju vybral ešte raz (Android tak povolí mazanie).</li>
