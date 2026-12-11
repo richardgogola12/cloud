@@ -109,10 +109,23 @@ public class CanvasForm : Form
         if (!IsHandleCreated) CreateControl();
     }
 
-    public void ShowFront()
+    /// <summary>Zobrazí plátno; <paramref name="newest"/> = prepnúť na najnovšiu snímku.</summary>
+    public void ShowFront(bool newest = false)
     {
         if (!Visible) Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         Native.BringToFront(this);
+        // stránka sa v skrytom okne neprekresľuje – po zobrazení ju vyzveme, nech prepočíta veľkosť a prekreslí
+        _ = RefreshPage(newest);
+    }
+
+    private async Task RefreshPage(bool newest)
+    {
+        if (_web.CoreWebView2 == null) return;
+        await Task.Delay(60);
+        Send(new { type = "shown", newest });
+        await Task.Delay(300);
+        Send(new { type = "shown", newest = false });
     }
 
     private void Send(object o)

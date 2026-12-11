@@ -527,6 +527,7 @@ public class TrayApp : ApplicationContext
     private void OnShot(byte[] png, string name)
     {
         var c = Canvas();
+        if (Settings.S.ShotsOpen) { _panel.Hide(); c.ShowFront(); } // najprv zobraziť, potom vložiť – stránka hneď prekreslí
         c.AddImage(png, name);
         if (Settings.S.ShotsAutoUpload && Api.ForCurrent() is { } api)
         {
@@ -542,8 +543,8 @@ public class TrayApp : ApplicationContext
                 catch (Exception ex) { Log.Error("Screenshot sa nepodarilo nahrať: " + ex.Message); }
             });
         }
-        if (Settings.S.ShotsOpen) { _panel.Hide(); c.ShowFront(); }
-        else Balloon("Screenshot zachytený", "Klikni sem a uprav ho na plátne.", ToolTipIcon.Info, () => c.ShowFront());
+        if (Settings.S.ShotsOpen) c.ShowFront(newest: true);
+        else Balloon("Screenshot zachytený", "Klikni sem a uprav ho na plátne.", ToolTipIcon.Info, () => c.ShowFront(newest: true));
     }
 
     // ---------- upozornenia a úložisko ----------

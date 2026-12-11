@@ -77,6 +77,8 @@
     if (!s) return;
     if (cv.width !== s.base.width || cv.height !== s.base.height) { cv.width = s.base.width; cv.height = s.base.height; }
     const W = stage.clientWidth, H = stage.clientHeight, pad = 24;
+    // skryté okno (screenshot prišiel, kým bolo plátno zavreté) má nulovú veľkosť – prepočíta sa pri zobrazení
+    if (W < 50 || H < 50) { st.view.fit = true; draw(); return; }
     if (st.view.fit) {
       st.view.s = Math.min(1, (W - pad * 2) / s.base.width, (H - pad * 2) / s.base.height);
       st.view.x = Math.round((W - s.base.width * st.view.s) / 2);
@@ -276,6 +278,9 @@
     else { st.view.x -= e.shiftKey ? e.deltaY : e.deltaX; st.view.y -= e.shiftKey ? 0 : e.deltaY; st.view.fit = false; layout(); }
   }, { passive: false });
   window.addEventListener('resize', () => layout());
+  // po zobrazení okna znova rozložiť a prekresliť (WebView2 v skrytom okne nekreslí)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { layout(); renderShots(); } });
+  function refresh() { layout(); renderShots(); ui(); }
 
   // ---------- text ----------
   let txtEdit = null;
@@ -434,6 +439,7 @@
     if (m.type === 'image') addShot(m.data, m.name);
     else if (m.type === 'folders') window.canvasFolders(m.list, m.selected);
     else if (m.type === 'result') window.canvasResult(m);
+    else if (m.type === 'shown') { if (m.newest && st.shots[0] && st.cur !== st.shots[0].id) select(st.shots[0].id); else refresh(); }
   });
 
   $('folder').hidden = true;

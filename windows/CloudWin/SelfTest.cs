@@ -153,6 +153,15 @@ public static class SelfTest
         try { Directory.Delete(local, true); } catch { }
     }
 
+    private static byte[] SolidPng(int w, int h, Color c)
+    {
+        using var bmp = new Bitmap(w, h);
+        using (var g = Graphics.FromImage(bmp)) g.Clear(c);
+        using var ms = new MemoryStream();
+        bmp.Save(ms, ImageFormat.Png);
+        return ms.ToArray();
+    }
+
     private static byte[] TestPng(int w, int h)
     {
         using var bmp = new Bitmap(w, h);
@@ -228,6 +237,29 @@ public static class SelfTest
                 try { File.Delete(file); } catch { }
                 s = await State(form);
                 Ok(s.Long("shots") >= 2, "plátno má " + s.Long("shots") + " snímky", fatal: false);
+                // nová snímka, kým je plátno skryté – po zobrazení musí byť naozaj nakreslená (kontrola pixelov)
+                form.Hide();
+                await Task.Delay(600);
+                form.AddImage(SolidPng(600, 400, Color.FromArgb(230, 20, 30)), "Červená");
+                await Task.Delay(900);
+                form.ShowFront(newest: true);
+                await Task.Delay(1500);
+                var cap = await form.CapturePng();
+                using (var bmp = new Bitmap(new MemoryStream(cap)))
+                {
+                    var px = bmp.GetPixel(bmp.Width / 2, bmp.Height / 2);
+                    Ok(px.R > 180 && px.G < 90 && px.B < 90, $"nová snímka je po zobrazení nakreslená (pixel {px.R},{px.G},{px.B})");
+                    if (shotsDir != "") bmp.Save(Path.Combine(shotsDir, "platno-nova.png"), ImageFormat.Png);
+                }
+                // ďalšia snímka, keď je plátno otvorené
+                form.AddImage(SolidPng(500, 300, Color.FromArgb(20, 160, 60)), "Zelená");
+                await Task.Delay(1200);
+                cap = await form.CapturePng();
+                using (var bmp = new Bitmap(new MemoryStream(cap)))
+                {
+                    var px = bmp.GetPixel(bmp.Width / 2, bmp.Height / 2);
+                    Ok(px.G > 120 && px.R < 90, $"ďalšia snímka sa prekreslí na otvorenom plátne (pixel {px.R},{px.G},{px.B})");
+                }
             }
             catch (Exception ex) { Ok(false, "plátno: " + ex.Message); }
             finally { form.AllowClose = true; form.Close(); }
