@@ -105,6 +105,17 @@ jobs:
           name: okna-aplikacie
           path: win-shots
 
+      - name: Snímky okien do vetvy „win-screens“ (kontrola vzhľadu)
+        if: always()
+        shell: bash
+        run: |
+          [ -d win-shots ] || exit 0
+          cd win-shots
+          git init -q -b win-screens
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git add -A && git commit -q -m "Snímky okien ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" win-screens
+
       - name: Artefakt
         uses: actions/upload-artifact@v6
         with:
