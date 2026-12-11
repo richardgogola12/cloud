@@ -6,7 +6,7 @@ Linux, Docker aj Windows, ako ho spravovať, zálohovať, aktualizovať a ako do
 <ul>
   <li><b>Server</b> – PHP 8.2+ bez frameworku, MySQL 8 / MariaDB 10.6+ (všetky tabuľky s prefixom, predvolene <code>cloud_</code>), Bootstrap 5, jQuery + Select2. Žiadne požiadavky na cudzie servery – knižnice sú v <code>assets/vendor</code>.</li>
   <li><b>Frontend</b> – jedna stránka disku (<code>index.php</code> + <code>assets/js/drive.js</code>), ktorá sa rozpráva s JSON API <code>api.php</code>. Ostatné stránky (účet, administrácia, príručka) sú klasické PHP stránky. PWA so <code>sw.js</code> (offline stránka, zdieľanie do aplikácie).</li>
-  <li><b>Windows aplikácia</b> – C# + WebView2: ten istý web, synchronizácia zložiek, nahrávanie (Odoslať do), upozornenia, samoaktualizácia a plátno na screenshoty.</li>
+  <li><b>Windows aplikácia</b> – klient v lište ako Disk Google pre počítač (C# + WebView2): zálohovanie zložiek, nahrávanie (Odoslať do), aktivita, upozornenia, samoaktualizácia a plátno na screenshoty.</li>
   <li><b>Android aplikácia</b> – Kotlin, WebView, ktorý zobrazuje ten istý web + natívne časti: prihlásenie, viac účtov, synchronizácia zložiek, nahrávanie na pozadí, zdieľanie do Cloudu, odtlačok prsta, upozornenia, samoaktualizácia.</li>
   <li><b>Úložisko</b> – súbory na disku servera v <code>storage/files/&lt;id používateľa&gt;/&lt;náhodný názov&gt;</code>, voliteľne šifrované AES-256-GCM. Názvy, zložky a metadáta sú v databáze.</li>
   <li><b>Aktualizácie</b> – vydania na GitHube (balík servera <code>cloud-server-X.Y.Z.zip</code> a <code>cloud-android.apk</code>); server sa aktualizuje z Administrácie jedným tlačidlom.</li>
@@ -185,7 +185,7 @@ odhlásenie zo všetkých zariadení, aktivita a zmazanie používateľa so vše
   </tbody>
 </table>
 <h3>Aplikácie – app.php</h3>
-<p><code>info</code> (overenie servera), <code>login</code> (vráti token; pri zapnutom dvojstupňovom overení bez kódu odpovie <b>HTTP 428</b> s <code>need_code</code> a aplikácia pošle prihlásenie znova s <code>code</code>), <code>web</code> (token → session pre WebView; <code>&amp;app=win</code> pre Windows), <code>me</code>, <code>notifications</code>, <code>logout</code>, <code>windows</code> (presmerovanie na stiahnutie Windows aplikácie).
+<p><code>info</code> (overenie servera), <code>login</code> (vráti token; pri zapnutom dvojstupňovom overení bez kódu odpovie <b>HTTP 428</b> s <code>need_code</code> a aplikácia pošle prihlásenie znova s <code>code</code>), <code>web</code> (token → session pre WebView), <code>me</code>, <code>notifications</code>, <code>logout</code>, <code>windows</code> (presmerovanie na stiahnutie Windows aplikácie).
 Aplikácia posiela token v hlavičke <code>X-Cloud-Token</code> a User-Agent <code>CloudAndroid/&lt;verzia&gt;</code>; WebView nastavuje cookie <code>cloud_app=1</code>
 (service worker požiadavky nemajú vlastný User-Agent) – podľa toho <code>is_android_app()</code> ukáže natívne položky menu.</p>
 <h3>WebDAV – dav.php</h3>
@@ -253,18 +253,22 @@ Podporuje PROPFIND, PROPPATCH, HEAD, GET (Range), PUT, MKCOL, MOVE, COPY, DELETE
 </ul>
 
 <?= h2('windows-dev', 'bi-windows', 'Windows aplikácia') ?>
-<p>Priečinok <code>windows/</code>: C# .NET 8 WinForms + <b>WebView2</b>, jeden samostatný <code>Cloud.exe</code> (self-contained, single-file, bez inštalácie .NET).
+<p>Priečinok <code>windows/</code>: C# .NET 8 WinForms + <b>WebView2</b>, jeden samostatný <code>Cloud.exe</code> (self-contained, single-file).
+Je to <b>klient v lište</b> ako Disk Google pre počítač – bez webového rozhrania v okne; web sa otvára v prehliadači.
 Používa to isté API ako Android (<code>app.php</code> + <code>api.php</code> s hlavičkou <code>X-Cloud-Token</code>, User-Agent <code>CloudWindows/&lt;verzia&gt;</code>).</p>
 <ul>
+  <li><b>Rozhranie</b> – HTML/JS v <code>windows/Ui</code> (vložené do .exe, rozbalí sa do <code>%LOCALAPPDATA%\Cloud\ui\&lt;verzia&gt;</code>, virtuálny host <code>https://app.cloud</code>):
+    <code>app.html?view=panel|prefs|login</code> a <code>canvas.html</code>. Hostiteľ posiela <code>state</code> (účet, úložisko, stav synchronizácie, aktivita, upozornenia, zložky, nastavenia, denník),
+    stránka posiela príkazy (<code>set, pair-save, pair-remove, pair-toggle, pick-folder, folders, mkdir, upload-start, login, switch-account, logout, open-web, open-local…</code>).
+    Test bez Windows: <code>tests/win-ui.mjs</code> (simulovaný hostiteľ) a <code>tests/win-canvas.mjs</code>.</li>
+  <li><code>TrayApp</code> – ikona so stavom (odznak), <code>PanelForm</code> bez rámu pri hodinách (zavrie sa po kliknutí mimo), predvoľby a prihlásenie ako <code>UiForm</code>, fronta ručného nahrávania, upozornenia a úložisko každú minútu (<code>api.php?action=notifications</code>, <code>app.php?action=me</code>).</li>
+  <li><code>Activity</code> – čo sa nahráva (priebeh) a posledných 100 nahratých súborov (<code>activity.json</code>).</li>
   <li><code>Program</code> – jedna inštancia (mutex + named pipe pre „Odoslať do“), prvé spustenie sa skopíruje do <code>%LOCALAPPDATA%\Programs\Cloud</code> (<code>Installer</code>: ponuka Štart, Odoslať do, spúšťanie po prihlásení, odinštalovanie v HKCU). Argumenty: <code>--upload súbory</code>, <code>--canvas</code>, <code>--minimized</code>, <code>--uninstall</code>, <code>--selftest</code>.</li>
-  <li><code>Core</code> – nastavenia v <code>%APPDATA%\Cloud\settings.json</code>, tokeny šifrované <b>DPAPI</b>; denník a stav synchronizácie v <code>%LOCALAPPDATA%\Cloud</code>.</li>
-  <li><code>Api</code> – HTTP klient, nahrávanie po častiach s pokračovaním, <code>Trust</code> = pripnutie SHA-256 odtlačku certifikátu s vlastným podpisom (aj pre WebView2).</li>
-  <li><code>MainForm</code> – web prihlásený cez <code>app.php?action=web&amp;app=win</code> (cookie <code>cloud_app=win</code>, <code>is_windows_app()</code>); odkazy <code>cloudapp://sync|canvas|settings|update</code> otvárajú natívne okná, <code>logout.php</code> odhlási účet v aplikácii, cudzie odkazy idú do prehliadača.</li>
-  <li><code>SyncEngine</code> – <code>FileSystemWatcher</code> + pravidelná kontrola; stav súborov (veľkosť, čas zmeny, <code>Seen</code>) v JSON; súbor sa nahrá až po <code>Seen + oneskorenie</code>, zmena odpočet resetuje; 5 pokusov, potom „Znova nahrať chybné“; meraná sieť cez <code>NetworkInformation</code>.</li>
-  <li><code>ScreenshotWatcher</code> – <code>AddClipboardFormatListener</code> + nízkoúrovňový hook klávesnice (PrtScn, Win+Shift+S) alebo vlastník schránky (Nástroj na vystrihovanie, ShareX, Greenshot…), sledovanie známej zložky Screenshots; duplicity (schránka + súbor) sa zlúčia.</li>
-  <li><code>CanvasForm</code> – plátno je HTML/JS v <code>windows/Canvas</code> (vložené do .exe, rozbalí sa do <code>%LOCALAPPDATA%\Cloud\canvas\&lt;verzia&gt;</code>, virtuálny host <code>https://canvas.cloud</code>). Správy: stránka → hostiteľ <code>ready, copy, save, upload, folder</code>; hostiteľ → stránka <code>image, folders, result</code>. Ikony z vendorovaného Bootstrap Icons – žiadne externé servery.</li>
-  <li><code>Updater</code> – vydania <code>windows-vX.Y.Z</code> so súborom <code>cloud-windows-X.Y.Z.exe</code>; nové .exe nahradí staré po ukončení (pomocný <code>.cmd</code>) a spustí sa znova.</li>
-  <li>Verzia: <code>MAJOR.MINOR</code> v <code>windows/version.properties</code>, tretie číslo je číslo behu workflow <code>windows.yml</code>. Workflow otestuje plátno v Chromiu (<code>tests/win-canvas.mjs</code>), zostaví .exe a spustí <code>Cloud.exe --selftest</code> proti skutočnému serveru na Windows (prihlásenie, oneskorená synchronizácia, Kôš po nahratí, nahrávanie po častiach, upozornenia, plátno vo WebView2, schránka a zložka Snímky obrazovky). Stiahnutie z webu: <code>app.php?action=windows</code> presmeruje na najnovšie vydanie.</li>
+  <li><code>Core</code> – nastavenia v <code>%APPDATA%\Cloud\settings.json</code>, tokeny šifrované <b>DPAPI</b>; <code>Api</code> – nahrávanie po častiach s pokračovaním, <code>Trust</code> = pripnutie SHA-256 odtlačku certifikátu s vlastným podpisom.</li>
+  <li><code>SyncEngine</code> – <code>FileSystemWatcher</code> + pravidelná kontrola; stav súborov v JSON; nahratie až po <code>Seen + oneskorenie</code>, zmena odpočet resetuje; 5 pokusov; meraná sieť cez <code>NetworkInformation</code>.</li>
+  <li><code>ScreenshotWatcher</code> – <code>AddClipboardFormatListener</code> + hook klávesnice (PrtScn, Win+Shift+S) alebo vlastník schránky (Nástroj na vystrihovanie, ShareX…), sledovanie zložky Screenshots; <code>CanvasForm</code> – plátno.</li>
+  <li><code>Updater</code> – vydania <code>windows-vX.Y.Z</code> so súborom <code>cloud-windows-X.Y.Z.exe</code>; výmena .exe po ukončení cez pomocný <code>.cmd</code>.</li>
+  <li>Verzia: <code>MAJOR.MINOR</code> v <code>windows/version.properties</code> + číslo behu workflow <code>windows.yml</code>. Workflow otestuje rozhranie a plátno v Chromiu, zostaví .exe a spustí <code>Cloud.exe --selftest</code> proti serveru na Windows (prihlásenie, oneskorená synchronizácia, Kôš po nahratí, nahrávanie po častiach, aktivita, upozornenia, plátno, schránka, zložka Snímky obrazovky, panel a predvoľby); snímky okien ukladá do vetvy <code>win-screens</code>. Stiahnutie z webu: <code>app.php?action=windows</code>.</li>
 </ul>
 
 <?= h2('procesy', 'bi-gear-wide-connected', 'Úlohy na pozadí') ?>

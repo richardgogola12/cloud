@@ -33,12 +33,6 @@ if ($inApp) { // položky natívnej Android aplikácie
     $more[] = ['app-server', 'cloudapp://server', 'bi-hdd-network', 'Server'];
     $more[] = ['app-update', 'cloudapp://update', 'bi-box-arrow-in-down', 'Aktualizácia aplikácie'];
 }
-if (is_windows_app()) { // položky Windows aplikácie (otvárajú natívne okná)
-    $more[] = ['app-sync', 'cloudapp://sync', 'bi-arrow-repeat', 'Synchronizácia zložiek'];
-    $more[] = ['app-canvas', 'cloudapp://canvas', 'bi-camera', 'Plátno na screenshoty'];
-    $more[] = ['app-settings', 'cloudapp://settings', 'bi-gear', 'Nastavenia aplikácie'];
-    $more[] = ['app-update', 'cloudapp://update', 'bi-box-arrow-in-down', 'Aktualizácia aplikácie'];
-}
 $navGroups[] = ['Nastavenia', $more, true];
 $help = [['help', 'help.php', 'bi-book', 'Príručka'], ['tour', 'help.php#sprievodca', 'bi-signpost-split', 'Rýchly sprievodca']];
 if ($user['role'] === 'admin') $help[] = ['devhelp', 'help.php?doc=dev', 'bi-code-slash', 'Vývojárska príručka'];

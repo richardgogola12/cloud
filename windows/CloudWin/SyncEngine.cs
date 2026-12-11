@@ -232,11 +232,22 @@ public class SyncEngine : IDisposable
             try
             {
                 SetStatus($"Nahrávam {rel}…");
-                var res = api.UploadFile(path, pair.RemoteId, rel, st.UploadId, id => { st.UploadId = id; SaveState(pair.Id, state); }, null, ct).GetAwaiter().GetResult();
+                var akey = "sync:" + pair.Id + ":" + rel;
+                var folderPath = RemoteFolderOf(pair, rel);
+                Activity.Begin(akey, Path.GetFileName(path), folderPath, st.Size);
+                JsonElement res;
+                try
+                {
+                    res = api.UploadFile(path, pair.RemoteId, rel, st.UploadId, id => { st.UploadId = id; SaveState(pair.Id, state); },
+                        (d, t) => Activity.Progress(akey, d, t), ct).GetAwaiter().GetResult();
+                }
+                finally { Activity.End(akey); }
                 st.Done = true; st.Error = null; st.Tries = 0; st.UploadId = null;
                 uploaded++;
                 var how = res.Bool("unchanged") ? "bez zmeny" : res.Bool("versioned") ? "nová verzia" : "nahraté";
                 Log.Info($"{pair.LocalName}/{rel} → {pair.RemotePath} ({how})");
+                if (!res.Bool("unchanged"))
+                    Activity.Add(new Activity.Item { Name = Path.GetFileName(path), Folder = folderPath, FolderId = pair.RemoteId, Kind = res.Bool("versioned") ? "ver" : "up", Local = pair.DeleteAfter ? null : path, Size = st.Size });
                 try { Uploaded?.Invoke(rel, true); } catch { }
                 if (pair.DeleteAfter) Recycle(path);
             }
@@ -252,6 +263,8 @@ public class SyncEngine : IDisposable
             {
                 st.Tries++; st.Error = ex.Message;
                 Log.Error($"{pair.LocalName}/{rel}: {ex.Message}");
+                if (st.Tries >= MaxTries)
+                    Activity.Add(new Activity.Item { Name = Path.GetFileName(path), Folder = RemoteFolderOf(pair, rel), FolderId = pair.RemoteId, Kind = "err", Msg = ex.Message, Local = path });
                 if (st.Tries < MaxTries) { st.Seen = AppInfo.Now; pending++; var d3 = AppInfo.Now + 30_000L * st.Tries; if (next == 0 || d3 < next) next = d3; }
                 try { Uploaded?.Invoke(rel, false); } catch { }
             }
@@ -261,6 +274,15 @@ public class SyncEngine : IDisposable
         SetPairError(pair, errs > 0 ? $"Nepodarilo sa nahrať: {errs}" : null);
         return (uploaded, pending, next);
     }
+
+    private static string RemoteFolderOf(SyncPair p, string rel)
+    {
+        var dir = Path.GetDirectoryName(rel.Replace('/', '\\'))?.Replace('\\', '/');
+        return string.IsNullOrEmpty(dir) ? p.RemotePath : p.RemotePath + " / " + dir.Replace("/", " / ");
+    }
+
+    /// <summary>Súhrn pre panel: čaká, chyby, najbližší termín.</summary>
+    public long LastRun => _lastFull;
 
     private static void SetPairError(SyncPair p, string err)
     {

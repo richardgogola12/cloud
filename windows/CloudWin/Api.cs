@@ -148,6 +148,10 @@ public class Api
         return Exec(r);
     }
 
+    /// <summary>Posledných 30 upozornení (prečítané aj neprečítané) – pre panel.</summary>
+    public Task<JsonElement> NotificationList() => Post("api.php?action=notifications");
+    public Task<JsonElement> NotificationsRead() => Post("api.php?action=notifications_read");
+
     public Task<JsonElement> Me() => Exec(Req(HttpMethod.Get, "app.php?action=me"));
     public async Task Logout() { try { await Exec(Req(HttpMethod.Post, "app.php?action=logout")); } catch { } }
     public Task<JsonElement> Notifications(int after) => Exec(Req(HttpMethod.Get, "app.php?action=notifications&after=" + after));

@@ -9,6 +9,7 @@ namespace CloudWin;
 /// <summary>Spoločné prostredie WebView2 (dáta v %LOCALAPPDATA%\Cloud\WebView2).</summary>
 public static class Web
 {
+    public const string Host = "app.cloud";
     private static Task<CoreWebView2Environment> _env;
     public static Task<CoreWebView2Environment> Env => _env ??= CoreWebView2Environment.CreateAsync(null, Path.Combine(AppInfo.DataDir, "WebView2"),
         new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--disable-features=msSmartScreenProtection" });
@@ -19,15 +20,15 @@ public static class Web
         catch { version = null; return false; }
     }
 
-    /// <summary>Rozbalí súbory plátna (vložené v .exe) do %LOCALAPPDATA%\Cloud\canvas\&lt;verzia&gt;.</summary>
-    public static string CanvasDir()
+    /// <summary>Rozbalí súbory rozhrania (vložené v .exe) do %LOCALAPPDATA%\Cloud\ui\&lt;verzia&gt;.</summary>
+    public static string UiDir()
     {
-        var dir = Path.Combine(AppInfo.DataDir, "canvas", AppInfo.Version);
+        var dir = Path.Combine(AppInfo.DataDir, "ui", AppInfo.Version);
         var asm = Assembly.GetExecutingAssembly();
         Directory.CreateDirectory(dir);
-        foreach (var n in asm.GetManifestResourceNames().Where(n => n.StartsWith("canvas/")))
+        foreach (var n in asm.GetManifestResourceNames().Where(n => n.StartsWith("ui/")))
         {
-            var target = Path.Combine(dir, n["canvas/".Length..]);
+            var target = Path.Combine(dir, n["ui/".Length..]);
             using var s = asm.GetManifestResourceStream(n);
             if (File.Exists(target) && new FileInfo(target).Length == s.Length) continue;
             using var o = File.Create(target);
@@ -39,8 +40,6 @@ public static class Web
     public static void Apply(CoreWebView2 core)
     {
         core.Settings.IsStatusBarEnabled = false;
-        // server podľa toho zobrazí položky Windows aplikácie (Synchronizácia zložiek, Plátno…)
-        if (!core.Settings.UserAgent.Contains("CloudWindows/")) core.Settings.UserAgent += " CloudWindows/" + AppInfo.Version;
         core.Settings.AreDevToolsEnabled = Environment.GetEnvironmentVariable("CLOUD_DEVTOOLS") == "1";
         core.ServerCertificateErrorDetected += (_, e) =>
         {
@@ -89,10 +88,10 @@ public class CanvasForm : Form
             var core = _web.CoreWebView2;
             Web.Apply(core);
             core.Settings.AreDefaultContextMenusEnabled = false;
-            core.SetVirtualHostNameToFolderMapping("canvas.cloud", Web.CanvasDir(), CoreWebView2HostResourceAccessKind.Deny);
+            core.SetVirtualHostNameToFolderMapping(Web.Host, Web.UiDir(), CoreWebView2HostResourceAccessKind.Deny);
             core.WebMessageReceived += OnMessage;
             core.NewWindowRequested += (_, e) => e.Handled = true;
-            core.Navigate("https://canvas.cloud/canvas.html");
+            core.Navigate("https://" + Web.Host + "/canvas.html");
         }
         catch (Exception ex)
         {
@@ -190,6 +189,7 @@ public class CanvasForm : Form
                         var folder = (int)m.Long("folder");
                         var f = await Task.Run(() => api.UploadBytes(png, m.Str("name", "screenshot.png"), folder));
                         Log.Info("Plátno: nahraté " + m.Str("name"));
+                        Activity.Add(new Activity.Item { Name = m.Str("name"), Folder = FolderPath(folder), FolderId = folder, Kind = "shot", Size = png.Length });
                         Result(id, "upload", true, f.Bool("versioned") ? "Nahraté ako nová verzia" : "Nahraté do Cloudu");
                         break;
                     }
@@ -201,6 +201,9 @@ public class CanvasForm : Form
             Result(id, type, false, ex.Message);
         }
     }
+
+    /// <summary>cesta zložky podľa posledného zoznamu (pre aktivitu)</summary>
+    public static Func<int, string> FolderPath = id => id == 0 ? "Môj disk" : "Cloud";
 
     private void Result(long id, string op, bool ok, string msg) => Send(new { type = "result", id, op, ok, msg });
 

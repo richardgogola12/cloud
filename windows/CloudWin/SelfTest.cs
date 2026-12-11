@@ -104,6 +104,7 @@ public static class SelfTest
         Ok(sub.id > 0 && (await api.List(sub.id)).Any(i => i.name == "c.txt"), "podzložka sub/c.txt vytvorená v Cloude");
         var st = SyncEngine.Stats(pair.Id);
         Ok(st.Pending == 0 && st.Errors == 0 && st.Done >= 3, $"stav: hotovo {st.Done}, čaká {st.Pending}, chyby {st.Errors}");
+        Ok(Activity.Items.Any(a => a.Name == "c.txt" && a.Folder.EndsWith("/ sub")) && Activity.Items.Any(a => a.Name == "a.txt" && a.Kind == "ver"), "aktivita: nahraté súbory a nová verzia");
 
         // ---- mazanie po nahratí ----
         pair.DeleteAfter = true; pair.UploadDelay = 1;
@@ -136,7 +137,7 @@ public static class SelfTest
         try { await new Api(server, new string('0', 64)).Me(); Ok(false, "neplatný token"); }
         catch (ApiException ex) { Ok(ex.Code == 401, "neplatný token → 401"); }
 
-        Ok(Web.CanvasDir() is { } cd && File.Exists(Path.Combine(cd, "canvas.html")) && File.Exists(Path.Combine(cd, "bootstrap-icons.woff2")), "súbory plátna rozbalené z .exe");
+        Ok(Web.UiDir() is { } cd && File.Exists(Path.Combine(cd, "canvas.html")) && File.Exists(Path.Combine(cd, "app.html")) && File.Exists(Path.Combine(cd, "bootstrap-icons.woff2")), "súbory rozhrania rozbalené z .exe");
         try { Directory.Delete(local, true); } catch { }
     }
 
@@ -224,52 +225,69 @@ public static class SelfTest
         watcher.Dispose();
     }
 
-    /// <summary>Snímky okien aplikácie (kontrola rozloženia, príručka).</summary>
+    /// <summary>Panel, predvoľby a prihlásenie tak, ako ich uvidí používateľ (kontrola rozloženia, príručka).</summary>
     private static void WindowShots(string dir)
     {
         Directory.CreateDirectory(dir);
-        var host = new Form { ShowInTaskbar = false, Opacity = 0, Size = new Size(1, 1), StartPosition = FormStartPosition.Manual, Location = new Point(-50, -50) };
-        var t = new System.Windows.Forms.Timer { Interval = 200 };
+        TrayApp.TestMode = true;
+        Settings.S.AutoUpdate = false;
+        var app = new TrayApp(new[] { "--minimized" });
+        var t = new System.Windows.Forms.Timer { Interval = 3000 };
         t.Tick += async (_, _) =>
         {
             t.Stop();
             try
             {
-                await Snap(new LoginForm("https://cloud.demo.sk", "jana@demo.sk"), dir, "prihlasenie");
-                await Snap(new SettingsForm(), dir, "nastavenia");
-                await Snap(new PairDialog(null), dir, "pridat-zlozku");
-                var tmp = Path.Combine(Path.GetTempPath(), "cloud-shot-" + Guid.NewGuid().ToString("N")[..6]);
-                Directory.CreateDirectory(tmp);
-                Settings.S.Pairs.Add(new SyncPair { Local = tmp, RemoteId = 0, RemotePath = "Môj disk / Screenshoty", UploadDelay = 10, DeleteAfter = true, Initialized = true });
-                await Snap(new SyncForm(new SyncEngine()), dir, "synchronizacia");
-                File.WriteAllText(Path.Combine(tmp, "faktura.pdf"), new string('x', 120000));
-                File.WriteAllText(Path.Combine(tmp, "fotka.jpg"), new string('x', 2400000));
-                await Snap(new UploadForm(new[] { tmp }), dir, "nahrat");
-                var main = new MainForm { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0), Size = new Size(1280, 800) };
-                main.Show();
-                await Task.Delay(9000);
-                var png = await main.CapturePng();
-                if (png != null) await File.WriteAllBytesAsync(Path.Combine(dir, "web.png"), png);
-                Ok(png != null && png.Length > 10000, "webové rozhranie v okne aplikácie", fatal: false);
-                main.AllowClose = true; main.Close();
+                app.Panel.ShowAtTray();
+                await WaitReady(app.Panel);
+                await Task.Delay(2000);
+                await Save(app.Panel, dir, "panel");
+                var txt = await Text(app.Panel);
+                Ok(txt.Contains("Aktivita") && txt.Contains("Využité"), "panel pri hodinách: aktivita a úložisko");
+                Ok(txt.Contains("a.txt") || txt.Contains("velky.bin") || txt.Contains("plátno-test"), "panel: nahraté súbory v aktivite", fatal: false);
+                await app.Panel.Eval("document.querySelector('[data-tab=notif]').click()");
+                await Task.Delay(800);
+                await Save(app.Panel, dir, "panel-upozornenia");
+                app.OpenPrefs("pc");
+                await WaitReady(app.Prefs);
+                await Task.Delay(1500);
+                await Save(app.Prefs, dir, "predvolby");
+                txt = await Text(app.Prefs);
+                Ok(txt.Contains("Môj počítač") && txt.Contains("Pridať zložku"), "predvoľby: Môj počítač");
+                foreach (var sec in new[] { "account", "shots", "general", "log" })
+                {
+                    app.Prefs.Post(new { type = "section", section = sec });
+                    await Task.Delay(900);
+                    await Save(app.Prefs, dir, "predvolby-" + sec);
+                }
+                app.OpenLogin();
+                await WaitReady(app.Login);
+                await Task.Delay(800);
+                await Save(app.Login, dir, "prihlasenie");
+                Ok(true, "okná klienta vykreslené");
             }
-            catch (Exception ex) { Ok(false, "snímky okien: " + ex.Message, fatal: false); }
-            finally { host.Close(); }
+            catch (Exception ex) { Ok(false, "okná klienta: " + ex.Message, fatal: false); }
+            finally { app.Exit(); }
         };
-        host.Shown += (_, _) => t.Start();
-        Application.Run(host);
+        t.Start();
+        Application.Run(app);
     }
 
-    private static async Task Snap(Form f, string dir, string name)
+    private static async Task<string> Text(UiForm f)
     {
-        f.StartPosition = FormStartPosition.Manual;
-        f.Location = new Point(10, 10);
-        f.Show();
-        await Task.Delay(2500);
-        using var b = new Bitmap(f.Width, f.Height);
-        f.DrawToBitmap(b, new Rectangle(0, 0, f.Width, f.Height));
-        b.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png);
-        f.Close();
+        var raw = await f.Eval("document.body.innerText");
+        try { return JsonDocument.Parse(raw).RootElement.GetString() ?? ""; } catch { return raw ?? ""; }
+    }
+
+    private static async Task WaitReady(UiForm f)
+    {
+        for (int i = 0; i < 100 && (f == null || !f.Ready); i++) await Task.Delay(200);
+    }
+
+    private static async Task Save(UiForm f, string dir, string name)
+    {
+        var png = await f.CapturePng();
+        if (png != null) await File.WriteAllBytesAsync(Path.Combine(dir, name + ".png"), png);
     }
 
     private static async Task<JsonElement> State(CanvasForm f)

@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 import { fileURLToPath, pathToFileURL } from 'url';
 import path from 'path';
-const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../windows/Canvas/canvas.html');
+const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../windows/Ui/canvas.html');
 const out = process.argv[2] || '';
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 1200, height: 760 } });

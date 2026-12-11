@@ -1,99 +1,338 @@
+using System.Collections.Concurrent;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace CloudWin;
 
-/// <summary>Beh aplikácie v systémovej lište: okná, synchronizácia, upozornenia, screenshoty, aktualizácie.</summary>
+/// <summary>
+/// Klient v systémovej lište (ako Disk Google pre počítač): panel s aktivitou, predvoľby, prihlásenie,
+/// synchronizácia zložiek, nahrávanie, upozornenia, screenshoty a aktualizácie. Webové rozhranie sa otvára v prehliadači.
+/// </summary>
 public class TrayApp : ApplicationContext
 {
-    private readonly Form _ui = new() { ShowInTaskbar = false, WindowState = FormWindowState.Minimized, FormBorderStyle = FormBorderStyle.None, Size = new Size(1, 1), Opacity = 0 };
+    private readonly Form _ui = new() { ShowInTaskbar = false, Size = new Size(1, 1) };
     private readonly NotifyIcon _icon = new() { Icon = AppInfo.Icon, Text = "Cloud", Visible = true };
     private readonly SyncEngine _sync = new();
     private readonly ScreenshotWatcher _shots;
     private readonly System.Windows.Forms.Timer _poll = new() { Interval = 60_000 };
-    private MainForm _main;
+    private readonly System.Windows.Forms.Timer _push = new() { Interval = 250 };
+    private readonly System.Windows.Forms.Timer _tick = new() { Interval = 1000 };
+    private readonly PanelForm _panel;
+    private UiForm _prefs, _login;
     private CanvasForm _canvas;
-    private SyncForm _syncForm;
-    private SettingsForm _settingsForm;
     private Action _balloonClick;
-    private bool _loginOpen;
+    private List<RemoteFolder> _folders;
+    private JsonElement _notifs;
+    private JsonElement _quota;
+    private Updater.Release _update;
+    private string _iconState = "";
+    private readonly ConcurrentQueue<(string path, string rel, int folder, string folderPath)> _jobs = new();
+    private int _queued;
+    private Task _uploader;
+    private string _prefsSection;
+    private bool _prefsAdd;
+
+    /// <summary>samotest: bez odkazov v systéme a bez pipe</summary>
+    public static bool TestMode { get; set; }
+    internal PanelForm Panel => _panel;
+    internal UiForm Prefs => _prefs;
+    internal UiForm Login => _login;
+    internal void OpenPrefs(string section) => ShowPrefs(section, false);
+    internal void OpenLogin() => ShowLogin();
+    internal void Exit() => Quit();
 
     public TrayApp(string[] args)
     {
-        _ = _ui.Handle; // handle pre Invoke z iných vlákien
+        _ = _ui.Handle; // handle pre BeginInvoke z iných vlákien
+        _panel = new PanelForm();
+        Wire(_panel);
+        _ = _panel.Handle;
+
         _shots = new ScreenshotWatcher();
         _shots.Captured += (png, name) => _ui.BeginInvoke(() => OnShot(png, name));
         _shots.Apply();
 
-        _icon.DoubleClick += (_, _) => ShowMain();
-        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowMain(); };
+        _icon.MouseUp += (_, e) => { if (e.Button == MouseButtons.Left) _panel.Toggle(); };
         _icon.BalloonTipClicked += (_, _) => { var a = _balloonClick; _balloonClick = null; a?.Invoke(); };
         _icon.ContextMenuStrip = new ContextMenuStrip();
-        _icon.ContextMenuStrip.Opening += (_, _) => BuildMenu();
-        BuildMenu();
+        _icon.ContextMenuStrip.Items.Add("Otvoriť Cloud", null, (_, _) => _panel.ShowAtTray());
+        _icon.ContextMenuStrip.Items.Add("Otvoriť Cloud v prehliadači", null, (_, _) => OpenWeb(null));
+        _icon.ContextMenuStrip.Items.Add("Plátno (screenshoty)", null, (_, _) => ShowCanvas());
+        _icon.ContextMenuStrip.Items.Add("Predvoľby", null, (_, _) => ShowPrefs(null, false));
+        _icon.ContextMenuStrip.Items.Add(new ToolStripSeparator());
+        _icon.ContextMenuStrip.Items.Add("Ukončiť Cloud", null, (_, _) => Quit());
 
-        _sync.StatusChanged += () => _ui.BeginInvoke(UpdateTooltip);
-        _sync.AuthFailed += msg => _ui.BeginInvoke(() => Balloon("Cloud – synchronizácia", msg + " Klikni sem.", ToolTipIcon.Warning, () => Login()));
+        _sync.StatusChanged += Changed;
+        _sync.AuthFailed += msg => _ui.BeginInvoke(() => Balloon("Cloud", msg + " Klikni sem.", ToolTipIcon.Warning, ShowLogin));
+        Activity.Changed += Changed;
+        Log.Added += _ => { if (_prefs is { IsDisposed: false, Visible: true }) Changed(); };
         _sync.Start();
 
+        _push.Tick += (_, _) => { _push.Stop(); PushState(); };
+        _tick.Tick += (_, _) => { if (_panel.Visible) PushState(); else UpdateIcon(); };
+        _tick.Start();
         _poll.Tick += async (_, _) => await Poll();
         _poll.Start();
-        SingleInstance.Listen(a => _ui.BeginInvoke(() => HandleArgs(a, false)));
-        Installer.Integrate();
+        if (!TestMode)
+        {
+            SingleInstance.Listen(a => _ui.BeginInvoke(() => HandleArgs(a, false)));
+            Installer.Integrate();
+        }
+        CanvasForm.FolderPath = id => _folders?.FirstOrDefault(f => f.Id == id)?.Path ?? (id == 0 ? "Môj disk" : "Cloud");
 
         _ui.BeginInvoke(async () =>
         {
-            if (!Settings.LoggedIn) { if (!Login()) { ExitThread(); return; } }
-            HandleArgs(args, true);
+            if (!Settings.LoggedIn) ShowLogin();
+            else HandleArgs(args, true);
             await Poll();
             await AutoUpdate();
         });
     }
 
-    /// <summary>Argumenty príkazového riadku: --upload súbory, --canvas, --minimized, --show.</summary>
+    /// <summary>Argumenty: --upload súbory (Odoslať do), --canvas, --minimized (po štarte Windows), --show.</summary>
     private void HandleArgs(string[] args, bool startup)
     {
         args ??= Array.Empty<string>();
         var files = args.Where(a => !a.StartsWith("--")).ToList();
-        if (args.Contains("--upload") || files.Count > 0) { Upload(files); return; }
+        if (args.Contains("--upload") || files.Count > 0) { AskUpload(files); return; }
         if (args.Contains("--canvas")) { ShowCanvas(); return; }
-        if (args.Contains("--updated")) Balloon("Cloud", "Aplikácia bola aktualizovaná na verziu " + AppInfo.Version + ".", ToolTipIcon.Info, null);
+        if (args.Contains("--updated")) Balloon("Cloud", "Aplikácia bola aktualizovaná na verziu " + AppInfo.Version + ".", ToolTipIcon.Info, () => _panel.ShowAtTray());
         if (startup && args.Contains("--minimized")) return;
-        ShowMain();
+        _panel.ShowAtTray();
     }
 
-    private void BuildMenu()
+    // ======================================================================
+    // stav pre rozhranie
+    // ======================================================================
+    private void Changed()
     {
-        var m = _icon.ContextMenuStrip;
-        m.Items.Clear();
-        var open = new ToolStripMenuItem("Otvoriť Cloud", null, (_, _) => ShowMain()) { Font = new Font(m.Font, FontStyle.Bold) };
-        m.Items.Add(open);
-        m.Items.Add("Plátno (screenshoty)", null, (_, _) => ShowCanvas());
-        m.Items.Add("Nahrať súbory…", null, (_, _) => Upload(null));
-        m.Items.Add(new ToolStripSeparator());
-        m.Items.Add("Synchronizácia zložiek…", null, (_, _) => ShowSync());
-        m.Items.Add("Synchronizovať teraz", null, (_, _) => _sync.Kick());
-        if (!string.IsNullOrEmpty(_sync.Status)) m.Items.Add(new ToolStripMenuItem(_sync.Status) { Enabled = false });
-        m.Items.Add(new ToolStripSeparator());
-        var acc = new ToolStripMenuItem("Účty");
-        foreach (var a in Settings.S.Accounts)
+        if (_ui.InvokeRequired) { try { _ui.BeginInvoke(Changed); } catch { } return; }
+        if (!_push.Enabled) _push.Start();
+    }
+
+    private object BuildState()
+    {
+        var s = Settings.S;
+        var acc = Settings.Current;
+        var syncAcc = SyncEngine.SyncAccount();
+        var stats = s.Pairs.ToDictionary(p => p.Id, p => SyncEngine.Stats(p.Id));
+        var active = Activity.ActiveList();
+        var now = AppInfo.Now;
+        string offline = SyncEngine.NetworkOk(out var why) ? null : why;
+        string folderOf(int id) => _folders?.FirstOrDefault(f => f.Id == id)?.Path;
+        var showLog = _prefs is { IsDisposed: false, Visible: true };
+        return new
         {
-            var it = new ToolStripMenuItem(a.ToString(), null, (_, _) => Switch(a)) { Checked = a.Key == Settings.S.Current };
-            acc.DropDownItems.Add(it);
-        }
-        if (Settings.S.Accounts.Count > 0) acc.DropDownItems.Add(new ToolStripSeparator());
-        acc.DropDownItems.Add("Pridať účet…", null, (_, _) => Login());
-        if (Settings.Current != null) acc.DropDownItems.Add("Odhlásiť " + Settings.Current.Email, null, async (_, _) => await Logout());
-        m.Items.Add(acc);
-        m.Items.Add("Nastavenia…", null, (_, _) => ShowSettings());
-        m.Items.Add("Denník", null, (_, _) => new LogForm().Show());
-        m.Items.Add(new ToolStripSeparator());
-        m.Items.Add("Ukončiť", null, (_, _) => Quit());
+            version = AppInfo.Version,
+            update = Updater.IsNewer(_update) ? _update.Name : null,
+            servers = s.ServerHistory,
+            account = acc == null ? null : new { name = acc.Name, email = acc.Email, host = Host(acc.Server) },
+            accounts = s.Accounts.Select(a => new { key = a.Key, name = a.Name, email = a.Email, host = Host(a.Server), current = a.Key == s.Current, sync = a.Key == syncAcc?.Key }),
+            quota = _quota.ValueKind == JsonValueKind.Object ? new { used = _quota.Long("used"), quota = _quota.Long("quota"), used_h = _quota.Str("used_h"), quota_h = _quota.Str("quota_h") } : null,
+            sync = new
+            {
+                enabled = s.SyncEnabled,
+                pairs = s.Pairs.Count(p => p.Enabled),
+                pending = s.Pairs.Where(p => p.Enabled).Sum(p => stats[p.Id].Pending),
+                errors = s.Pairs.Where(p => p.Enabled).Sum(p => stats[p.Id].Errors),
+                queue = Math.Max(active.Count, _queued),
+                uploading = active.Count > 0 ? new { name = active[0].Name, pct = active[0].Pct } : null,
+                active = active.Select(a => new { name = a.Name, folder = a.Folder, size = a.Size, pct = a.Pct }),
+                offline = s.SyncEnabled && s.Pairs.Any(p => p.Enabled) ? offline : null,
+                last = _sync.LastRun,
+                nextIn = _sync.NextDue > now ? (_sync.NextDue - now + 999) / 1000 : 0,
+            },
+            activity = Activity.Items.Select(a => new { name = a.Name, folder = a.Folder, time = a.Time, kind = a.Kind, local = a.Local, msg = a.Msg, size = a.Size, link = a.FolderId > 0 ? "index.php#folder/" + a.FolderId : "index.php" }),
+            notifications = _notifs.ValueKind == JsonValueKind.Array ? (JsonElement?)_notifs : null,
+            pairs = s.Pairs.Select(p => new
+            {
+                id = p.Id, name = p.LocalName, local = p.Local, remoteId = p.RemoteId, remotePath = folderOf(p.RemoteId) ?? p.RemotePath,
+                delay = p.UploadDelay, subfolders = p.Subfolders, deleteAfter = p.DeleteAfter, enabled = p.Enabled,
+                done = stats[p.Id].Done, pending = stats[p.Id].Pending, errors = stats[p.Id].Errors, lastError = p.LastError,
+            }),
+            settings = new Dictionary<string, object>
+            {
+                ["SyncEnabled"] = s.SyncEnabled, ["UnmeteredOnly"] = s.UnmeteredOnly, ["IntervalMin"] = s.IntervalMin, ["Autostart"] = s.Autostart,
+                ["SendTo"] = s.SendTo, ["Notify"] = s.Notify, ["AutoUpdate"] = s.AutoUpdate, ["ShotsEnabled"] = s.ShotsEnabled, ["ShotsMode"] = s.ShotsMode,
+                ["ShotsOpen"] = s.ShotsOpen, ["ShotsFolder"] = s.ShotsFolder, ["ShotsAutoUpload"] = s.ShotsAutoUpload, ["ShotsUploadFolder"] = s.ShotsUploadFolder,
+            },
+            log = showLog ? Log.All().AsEnumerable().Reverse().Take(300).Select(e => new { ts = e.Ts.ToString(e.Ts.Date == DateTime.Today ? "HH:mm:ss" : "d.M. HH:mm"), msg = e.Msg, ok = e.Ok }).ToList() : null,
+        };
     }
 
-    private void UpdateTooltip()
+    private static string Host(string server) { try { return new Uri(server).Host; } catch { return server; } }
+
+    private void PushState()
     {
-        var t = "Cloud" + (string.IsNullOrEmpty(_sync.Status) ? "" : " – " + _sync.Status);
-        _icon.Text = t.Length > 63 ? t[..63] : t;
+        object st = null;
+        foreach (var f in new UiForm[] { _panel, _prefs })
+        {
+            if (f == null || f.IsDisposed || !f.Ready) continue;
+            st ??= BuildState();
+            f.Post(new { type = "state", state = st });
+        }
+        UpdateIcon();
+    }
+
+    /// <summary>Ikona v lište so stavom: nahrávanie (modrá šípka), pozastavené, chyba, neprihlásený.</summary>
+    private void UpdateIcon()
+    {
+        var s = Settings.S;
+        var active = Activity.ActiveList();
+        var errors = s.Pairs.Where(p => p.Enabled).Sum(p => SyncEngine.Stats(p.Id).Errors) > 0;
+        var st = !Settings.LoggedIn ? "off" : active.Count > 0 ? "up" : errors ? "err" : !s.SyncEnabled && s.Pairs.Count > 0 ? "pause" : "";
+        var tip = st switch
+        {
+            "off" => "Cloud – nie si prihlásený",
+            "up" => "Cloud – nahrávam " + active[0].Name,
+            "err" => "Cloud – niektoré súbory sa nepodarilo nahrať",
+            "pause" => "Cloud – synchronizácia pozastavená",
+            _ => "Cloud – " + (_sync.Status is { Length: > 0 } x ? x : "všetko je zálohované"),
+        };
+        _icon.Text = tip.Length > 63 ? tip[..62] + "…" : tip;
+        if (st == _iconState) return;
+        _iconState = st;
+        var old = _icon.Icon;
+        _icon.Icon = st == "" ? AppInfo.Icon : TrayIcons.Badge(st);
+        if (old != AppInfo.Icon) TrayIcons.Destroy(old);
+    }
+
+    // ======================================================================
+    // správy z rozhrania
+    // ======================================================================
+    private void Wire(UiForm f) => f.PageMessage += async (form, m) =>
+    {
+        try { await OnMessage(form, m); }
+        catch (Exception ex) { Log.Error("Rozhranie (" + m.Str("type") + "): " + ex.Message); form.Post(new { type = "toast", msg = ex.Message }); }
+    };
+
+    private async Task OnMessage(UiForm form, JsonElement m)
+    {
+        switch (m.Str("type"))
+        {
+            case "ready":
+                if (form.View == "login") form.Post(new { type = "state", state = new { servers = Settings.S.ServerHistory, accounts = Settings.S.Accounts.Select(a => a.Email) } });
+                else form.Post(new { type = "state", state = BuildState(), section = _prefsSection, add = form == _prefs && _prefsAdd });
+                if (form == _prefs) _prefsAdd = false;
+                break;
+            case "hide": if (form is PanelForm) form.Hide(); break;
+            case "close": form.Close(); break;
+            case "open-web": OpenWeb(m.Str("link", null)); break;
+            case "open-local": _panel.Hide(); Shell.Reveal(m.Str("path")); break;
+            case "open-canvas": ShowCanvas(); break;
+            case "open-data": Shell.Open(AppInfo.DataDir); break;
+            case "open-logfile": Shell.Open(Path.Combine(AppInfo.DataDir, "cloud.log")); break;
+            case "prefs": ShowPrefs(m.Str("section", null), m.Bool("add")); break;
+            case "quit": Quit(); break;
+            case "sync-now": _sync.Kick(); break;
+            case "requeue": _sync.Requeue(m.Str("id")); Changed(); break;
+            case "requeue-all": foreach (var p in Settings.S.Pairs) _sync.Requeue(p.Id); Changed(); break;
+            case "set": SetSetting(m.Str("key"), m.GetProperty("value")); break;
+            case "log": Changed(); break;
+            case "check-update": await CheckUpdate(true); break;
+            case "install-update": if (_update != null && Updater.IsNewer(_update)) await AskInstall(_update); else await CheckUpdate(true); break;
+            case "notif-read":
+                if (Api.ForCurrent() is { } napi)
+                {
+                    try { await napi.NotificationsRead(); _notifs = (await napi.NotificationList()).GetProperty("items").Clone(); Changed(); } catch { }
+                }
+                break;
+            case "folders": form.Post(new { type = "folders", list = FolderList(await Folders()) }); break;
+            case "mkdir":
+                try
+                {
+                    var api = Api.ForCurrent() ?? throw new ApiException("Nie si prihlásený.");
+                    var id = await api.Mkdir((int)m.Long("parent"), m.Str("name").Trim());
+                    _folders = null;
+                    form.Post(new { type = "mkdir", ok = true, id, list = FolderList(await Folders()) });
+                }
+                catch (Exception ex) { form.Post(new { type = "mkdir", ok = false, error = ex.Message }); }
+                break;
+            case "pick-folder":
+                {
+                    using var d = new FolderBrowserDialog { Description = "Zložka, ktorá sa bude zálohovať do Cloudu", UseDescriptionForTitle = true, SelectedPath = m.Str("path") };
+                    if (d.ShowDialog(form) == DialogResult.OK) form.Post(new { type = "picked", path = d.SelectedPath });
+                    break;
+                }
+            case "pair-save": SavePair(form, m.GetProperty("pair")); break;
+            case "pair-remove":
+                {
+                    var id = m.Str("id");
+                    Settings.S.Pairs.RemoveAll(p => p.Id == id);
+                    Settings.Save(); SyncEngine.DeleteState(id); _sync.RefreshWatchers(); Changed();
+                    break;
+                }
+            case "pair-toggle":
+                {
+                    var p = Settings.S.Pairs.FirstOrDefault(x => x.Id == m.Str("id"));
+                    if (p != null) { p.Enabled = m.Bool("value"); Settings.Save(); _sync.RefreshWatchers(); _sync.Kick(); Changed(); }
+                    break;
+                }
+            case "pick-files":
+                {
+                    _panel.AllowStay = true;
+                    bool ok; string[] names;
+                    using (var d = new OpenFileDialog { Multiselect = true, Title = "Nahrať do Cloudu" })
+                    {
+                        ok = d.ShowDialog(_panel) == DialogResult.OK;
+                        names = d.FileNames;
+                    }
+                    _panel.AllowStay = false;
+                    if (ok) AskUpload(names.ToList());
+                    break;
+                }
+            case "upload-start":
+                {
+                    var folder = (int)m.Long("folder");
+                    Settings.S.UploadFolder = folder; Settings.Save();
+                    Enqueue(m.GetProperty("files").EnumerateArray().Select(x => x.GetString()).ToList(), folder);
+                    break;
+                }
+            case "switch-account": Switch(m.Str("key")); break;
+            case "add-account": ShowLogin(); break;
+            case "logout": await Logout(m.Str("key")); break;
+            case "login": await DoLogin(form, m); break;
+        }
+    }
+
+    private static object FolderList(List<RemoteFolder> l) => l.Select(f => new { id = f.Id, path = f.Path }).ToList();
+
+    private void ShowPrefs(string section, bool add)
+    {
+        _prefsSection = section ?? "pc"; _prefsAdd = add;
+        if (_panel.Visible) _panel.Hide();
+        if (_prefs == null || _prefs.IsDisposed)
+        {
+            _prefs = new UiForm("prefs", "Cloud – predvoľby", new Size(980, 660), "&section=" + _prefsSection) { MinimumSize = new Size(760, 480) };
+            Wire(_prefs);
+            _prefs.FormClosed += (_, _) => _prefs = null;
+        }
+        else if (_prefs.Ready) { _prefs.Post(new { type = "section", section = _prefsSection, add }); _prefsAdd = false; }
+        Native.BringToFront(_prefs);
+        Changed();
+    }
+
+    private void ShowLogin()
+    {
+        if (_login != null && !_login.IsDisposed) { Native.BringToFront(_login); return; }
+        _panel.Hide();
+        _login = new UiForm("login", "Cloud – prihlásenie", new Size(460, 640)) { FormBorderStyle = FormBorderStyle.FixedSingle, MaximizeBox = false };
+        Wire(_login);
+        _login.FormClosed += (_, _) => _login = null;
+        Native.BringToFront(_login);
+    }
+
+    private CanvasForm Canvas() => _canvas is { IsDisposed: false } ? _canvas : (_canvas = new CanvasForm(_shots));
+    private void ShowCanvas() { _panel.Hide(); Canvas().ShowFront(); }
+
+    private void OpenWeb(string link)
+    {
+        var acc = Settings.Current;
+        if (acc == null) { ShowLogin(); return; }
+        _panel.Hide();
+        Shell.Open(string.IsNullOrEmpty(link) ? acc.Server + "/index.php"
+            : link.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? link : acc.Server + "/" + link.TrimStart('/'));
     }
 
     public void Balloon(string title, string text, ToolTipIcon icon, Action click)
@@ -102,109 +341,185 @@ public class TrayApp : ApplicationContext
         _icon.ShowBalloonTip(6000, title, string.IsNullOrEmpty(text) ? " " : text, icon);
     }
 
-    // ---------- okná ----------
-    private void ShowMain()
+    // ---------- nastavenia ----------
+    private static readonly HashSet<string> Allowed = new()
     {
-        if (!Settings.LoggedIn) { Login(); return; }
-        if (_main == null || _main.IsDisposed)
+        "SyncEnabled", "UnmeteredOnly", "IntervalMin", "SyncOwner", "Autostart", "SendTo", "Notify", "AutoUpdate",
+        "ShotsEnabled", "ShotsMode", "ShotsOpen", "ShotsFolder", "ShotsAutoUpload", "ShotsUploadFolder",
+    };
+
+    private void SetSetting(string key, JsonElement v)
+    {
+        if (!Allowed.Contains(key)) return;
+        var prop = typeof(AppSettings).GetProperty(key, BindingFlags.Public | BindingFlags.Instance);
+        if (prop == null) return;
+        object val;
+        if (prop.PropertyType == typeof(bool)) val = v.ValueKind == JsonValueKind.True;
+        else if (prop.PropertyType == typeof(int)) val = v.ValueKind == JsonValueKind.Number ? v.GetInt32() : int.TryParse(v.ToString(), out var i) ? i : 0;
+        else val = v.ToString();
+        if (key == "IntervalMin") val = Math.Clamp((int)val, 1, 1440);
+        if (key == "ShotsMode") val = Math.Clamp((int)val, 0, 1);
+        prop.SetValue(Settings.S, val);
+        Settings.Save();
+        if (key is "Autostart" or "SendTo") Installer.Integrate();
+        if (key.StartsWith("Shots")) _shots.Apply();
+        if (key is "SyncEnabled" or "UnmeteredOnly" or "SyncOwner" or "IntervalMin") _sync.Kick();
+        Changed();
+    }
+
+    private void SavePair(UiForm form, JsonElement j)
+    {
+        var local = j.Str("local").Trim();
+        if (!Directory.Exists(local)) { form.Post(new { type = "pair-saved", ok = false, error = "Zložka v počítači neexistuje." }); return; }
+        var id = j.Str("id");
+        if (Settings.S.Pairs.Any(x => x.Id != id && string.Equals(x.Local.TrimEnd('\\'), local.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)))
+        { form.Post(new { type = "pair-saved", ok = false, error = "Táto zložka sa už zálohuje." }); return; }
+        var p = Settings.S.Pairs.FirstOrDefault(x => x.Id == id);
+        var isNew = p == null;
+        if (isNew) { p = new SyncPair { IncludeExisting = j.Bool("includeExisting") }; Settings.S.Pairs.Add(p); }
+        else if (!string.Equals(p.Local, local, StringComparison.OrdinalIgnoreCase)) { SyncEngine.DeleteState(p.Id); p.Initialized = false; }
+        p.Local = local;
+        p.RemoteId = (int)j.Long("remoteId");
+        p.RemotePath = j.Str("remotePath", "Môj disk");
+        p.UploadDelay = Math.Clamp((int)j.Long("delay", 10), 1, 250);
+        p.Subfolders = j.Bool("subfolders");
+        p.DeleteAfter = j.Bool("deleteAfter");
+        p.LastError = null;
+        if (string.IsNullOrEmpty(Settings.S.SyncOwner) && Settings.Current != null) Settings.S.SyncOwner = Settings.Current.Key;
+        Settings.Save();
+        _sync.RefreshWatchers();
+        _sync.Kick();
+        form.Post(new { type = "pair-saved", ok = true, msg = isNew ? "Zložka sa bude zálohovať" : "Uložené" });
+        Changed();
+    }
+
+    private async Task<List<RemoteFolder>> Folders()
+    {
+        if (_folders != null) return _folders;
+        var api = Api.ForCurrent();
+        if (api == null) return new List<RemoteFolder>();
+        try { _folders = await Task.Run(() => api.Folders()); }
+        catch (Exception ex) { Log.Error("Zložky v Cloude: " + ex.Message); return new List<RemoteFolder> { new(0, "Môj disk", false) }; }
+        return _folders;
+    }
+
+    // ---------- nahrávanie ----------
+    private void AskUpload(List<string> paths)
+    {
+        if (!Settings.LoggedIn) { ShowLogin(); return; }
+        _panel.ShowAtTray();
+        if (paths == null || paths.Count == 0) return;
+        var files = paths.Where(p => File.Exists(p) || Directory.Exists(p)).Select(p => new
         {
-            _main = new MainForm();
-            _main.LoginRequired += logout => _ui.BeginInvoke(async () =>
-            {
-                if (logout) await Logout(); else Login(Settings.Current?.Server, Settings.Current?.Email);
-            });
-            _main.AppLink += link => _ui.BeginInvoke(async () =>
-            {
-                switch (link)
-                {
-                    case "sync": ShowSync(); break;
-                    case "canvas": ShowCanvas(); break;
-                    case "settings": ShowSettings(); break;
-                    case "update": await CheckUpdate(true); break;
-                    case "upload-folder": Upload(null); break;
-                    case "account-add": Login(); break;
-                    case "logout": await Logout(); break;
-                }
-            });
-        }
-        Native.BringToFront(_main);
+            name = Path.GetFileName(p.TrimEnd('\\')), path = p, dir = Directory.Exists(p),
+            size = File.Exists(p) ? new FileInfo(p).Length : 0,
+        }).ToList();
+        _panel.Post(new { type = "upload", files, folder = Settings.S.UploadFolder });
     }
 
-    private CanvasForm Canvas()
+    private void Enqueue(List<string> paths, int folder)
     {
-        if (_canvas == null || _canvas.IsDisposed) { _canvas = new CanvasForm(_shots); }
-        return _canvas;
-    }
-
-    private void ShowCanvas() => Canvas().ShowFront();
-
-    private void ShowSync()
-    {
-        if (_syncForm == null || _syncForm.IsDisposed) _syncForm = new SyncForm(_sync);
-        Native.BringToFront(_syncForm);
-    }
-
-    private void ShowSettings()
-    {
-        if (_settingsForm == null || _settingsForm.IsDisposed)
+        var api = Api.ForCurrent();
+        if (api == null) return;
+        var fpath = _folders?.FirstOrDefault(f => f.Id == folder)?.Path ?? "Môj disk";
+        foreach (var p in paths)
         {
-            _settingsForm = new SettingsForm();
-            _settingsForm.Changed += () => _shots.Apply();
-            _settingsForm.CheckUpdate += async () => await CheckUpdate(true);
+            if (File.Exists(p)) { _jobs.Enqueue((p, "", folder, fpath)); Interlocked.Increment(ref _queued); }
+            else if (Directory.Exists(p))
+            {
+                var root = Path.GetDirectoryName(p.TrimEnd('\\')) ?? p;
+                foreach (var f in Directory.EnumerateFiles(p, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System }))
+                { _jobs.Enqueue((f, Path.GetRelativePath(root, f).Replace('\\', '/'), folder, fpath)); Interlocked.Increment(ref _queued); }
+            }
         }
-        Native.BringToFront(_settingsForm);
+        if (_uploader == null || _uploader.IsCompleted) _uploader = Task.Run(() => UploadLoop(api));
+        Changed();
     }
 
-    private void Upload(List<string> files)
+    private async Task UploadLoop(Api api)
     {
-        if (!Settings.LoggedIn) { Login(); return; }
-        var f = new UploadForm(files ?? new List<string>());
-        f.Show();
-        Native.BringToFront(f);
+        while (_jobs.TryDequeue(out var j))
+        {
+            var key = "up:" + j.path;
+            var dir = Path.GetDirectoryName(j.rel.Replace('/', '\\'))?.Replace('\\', '/');
+            var where = string.IsNullOrEmpty(dir) ? j.folderPath : j.folderPath + " / " + dir.Replace("/", " / ");
+            long size = 0;
+            try
+            {
+                size = new FileInfo(j.path).Length;
+                Activity.Begin(key, Path.GetFileName(j.path), where, size);
+                var res = await api.UploadFile(j.path, j.folder, j.rel, null, null, (d, t) => Activity.Progress(key, d, t), CancellationToken.None);
+                Activity.Add(new Activity.Item { Name = Path.GetFileName(j.path), Folder = where, FolderId = j.folder, Kind = res.Bool("versioned") ? "ver" : "up", Local = j.path, Size = size });
+                Log.Info($"Nahraté: {j.path} → {where}");
+            }
+            catch (Exception ex)
+            {
+                Activity.Add(new Activity.Item { Name = Path.GetFileName(j.path), Folder = where, FolderId = j.folder, Kind = "err", Msg = ex.Message, Local = j.path });
+                Log.Error($"{Path.GetFileName(j.path)}: {ex.Message}");
+            }
+            finally { Activity.End(key); Interlocked.Decrement(ref _queued); }
+        }
+        Changed();
     }
 
     // ---------- účty ----------
-    private bool Login(string server = null, string email = null)
+    private async Task DoLogin(UiForm form, JsonElement m)
     {
-        if (_loginOpen) return false;
-        _loginOpen = true;
+        var server = Api.Normalize(m.Str("server"));
         try
         {
-            using var f = new LoginForm(server, email);
-            if (f.ShowDialog() != DialogResult.OK) return false;
-            Settings.AddAccount(f.Result);
-            _main?.OpenAccount(force: true);
+            if (!Uri.TryCreate(server, UriKind.Absolute, out _)) throw new ApiException("Neplatná adresa servera.");
+            var api = new Api(server);
+            for (int attempt = 0; ; attempt++)
+            {
+                try { await api.Info(); break; }
+                catch (ApiException ex) when (ex.Code == -1 && attempt == 0 && Trust.PendingFor(server) is { } p)
+                {
+                    if (!Trust.Ask(form, p)) throw;
+                }
+            }
+            var j = await api.Login(m.Str("email"), m.Str("password"), m.Str("code"));
+            var user = j.GetProperty("user");
+            var acc = new Account { Server = server, Email = user.Str("email", m.Str("email")), Name = user.Str("name") };
+            acc.Token = j.Str("token");
+            Settings.AddAccount(acc);
+            Settings.S.LastNotifId = 0; Settings.Save();
+            Log.Info($"Prihlásený {acc.Email} na {server}");
+            _folders = null; _quota = default; _notifs = default;
+            form.Post(new { type = "login-result", ok = true });
+            form.AllowClose = true; form.Close();
             _ = _canvas?.SendFolders();
             _sync.Kick();
-            BuildMenu();
-            if (_main == null || !_main.Visible) ShowMain();
-            return true;
+            await Poll();
+            if (Settings.S.Pairs.Count == 0) ShowPrefs("pc", true); else _panel.ShowAtTray();
         }
-        finally { _loginOpen = false; }
+        catch (ApiException ex) { form.Post(new { type = "login-result", ok = false, error = ex.Message, needCode = ex.NeedCode }); }
+        catch (Exception ex) { form.Post(new { type = "login-result", ok = false, error = ex.Message }); }
     }
 
-    private void Switch(Account a)
+    private void Switch(string key)
     {
-        Settings.S.Current = a.Key;
+        if (Settings.S.Accounts.All(a => a.Key != key)) return;
+        Settings.S.Current = key;
         Settings.S.LastNotifId = 0;
         Settings.Save();
-        _main?.OpenAccount(force: true);
+        _folders = null; _quota = default; _notifs = default;
         _ = _canvas?.SendFolders();
-        BuildMenu();
-        ShowMain();
+        _ = Poll();
+        Changed();
     }
 
-    private async Task Logout()
+    private async Task Logout(string key)
     {
-        var a = Settings.Current;
+        var a = Settings.S.Accounts.FirstOrDefault(x => x.Key == key) ?? Settings.Current;
         if (a == null) return;
         await new Api(a.Server, a.Token).Logout();
         Settings.RemoveAccount(a.Key);
+        if (Settings.S.SyncOwner == a.Key) { Settings.S.SyncOwner = Settings.Current?.Key ?? ""; Settings.Save(); }
         Log.Info("Odhlásený " + a.Email);
-        BuildMenu();
-        if (Settings.LoggedIn) { _main?.OpenAccount(force: true); return; }
-        _main?.Hide();
-        if (!Login()) Balloon("Cloud", "Nie si prihlásený. Klikni sem a prihlás sa.", ToolTipIcon.Info, () => Login());
+        _folders = null; _quota = default; _notifs = default;
+        Changed();
+        if (!Settings.LoggedIn) ShowLogin(); else _ = Poll();
     }
 
     // ---------- screenshoty ----------
@@ -215,43 +530,55 @@ public class TrayApp : ApplicationContext
         if (Settings.S.ShotsAutoUpload && Api.ForCurrent() is { } api)
         {
             var folder = Settings.S.ShotsUploadFolder;
+            var where = _folders?.FirstOrDefault(f => f.Id == folder)?.Path ?? "Môj disk";
             Task.Run(async () =>
             {
-                try { await api.UploadBytes(png, name + ".png", folder); Log.Info("Screenshot nahraný: " + name); }
+                try
+                {
+                    await api.UploadBytes(png, name + ".png", folder);
+                    Activity.Add(new Activity.Item { Name = name + ".png", Folder = where, FolderId = folder, Kind = "shot", Size = png.Length });
+                }
                 catch (Exception ex) { Log.Error("Screenshot sa nepodarilo nahrať: " + ex.Message); }
             });
         }
-        if (Settings.S.ShotsOpen) c.ShowFront();
+        if (Settings.S.ShotsOpen) { _panel.Hide(); c.ShowFront(); }
         else Balloon("Screenshot zachytený", "Klikni sem a uprav ho na plátne.", ToolTipIcon.Info, () => c.ShowFront());
     }
 
-    // ---------- upozornenia ----------
+    // ---------- upozornenia a úložisko ----------
     private async Task Poll()
     {
         var api = Api.ForCurrent();
-        if (api == null || !Settings.S.Notify) return;
+        if (api == null) return;
         try
         {
-            var j = await api.Notifications(Settings.S.LastNotifId);
-            var last = (int)j.Long("last");
-            if (Settings.S.LastNotifId > 0 && j.TryGetProperty("items", out var items))
+            var me = await api.Me();
+            if (me.TryGetProperty("quota", out var q)) _quota = q.Clone();
+            var j = await api.NotificationList();
+            var items = j.GetProperty("items").Clone();
+            _notifs = items;
+            int max = 0;
+            var fresh = new List<JsonElement>();
+            foreach (var it in items.EnumerateArray())
             {
-                var list = items.EnumerateArray().ToList();
-                if (list.Count == 1)
-                {
-                    var it = list[0];
-                    var link = it.Str("link");
-                    Balloon(it.Str("title", "Cloud"), it.Str("body"), ToolTipIcon.Info, () => { ShowMain(); _main.OpenLink(link); });
-                }
-                else if (list.Count > 1)
-                    Balloon("Cloud", $"Máš {list.Count} nové upozornenia.", ToolTipIcon.Info, () => { ShowMain(); _main.OpenLink("index.php#notifications"); });
+                var id = (int)it.Long("id");
+                max = Math.Max(max, id);
+                if (Settings.S.LastNotifId > 0 && id > Settings.S.LastNotifId && !it.Bool("read")) fresh.Add(it);
             }
-            if (last != Settings.S.LastNotifId) { Settings.S.LastNotifId = last; Settings.Save(); }
+            if (Settings.S.Notify && fresh.Count == 1)
+            {
+                var it = fresh[0]; var link = it.Str("link");
+                Balloon(it.Str("title", "Cloud"), it.Str("body"), ToolTipIcon.Info, () => OpenWeb(link));
+            }
+            else if (Settings.S.Notify && fresh.Count > 1)
+                Balloon("Cloud", $"Máš {fresh.Count} nové upozornenia.", ToolTipIcon.Info, () => { _panel.ShowAtTray(); _panel.Post(new { type = "tab", tab = "notif" }); });
+            if (max > 0 && max != Settings.S.LastNotifId) { Settings.S.LastNotifId = max; Settings.Save(); }
+            if (_folders == null) await Folders();
+            Changed();
         }
         catch (ApiException ex) when (ex.Code == 401)
         {
-            Balloon("Cloud", "Prihlásenie vypršalo – klikni sem a prihlás sa znova.", ToolTipIcon.Warning, () => Login(Settings.Current?.Server, Settings.Current?.Email));
-            _poll.Stop(); _poll.Start();
+            Balloon("Cloud", "Prihlásenie vypršalo – klikni sem a prihlás sa znova.", ToolTipIcon.Warning, ShowLogin);
         }
         catch { }
     }
@@ -268,19 +595,26 @@ public class TrayApp : ApplicationContext
         try
         {
             var r = await Updater.Latest();
+            _update = r;
             Settings.S.LastUpdateCheck = AppInfo.Now; Settings.Save();
-            if (!Updater.IsNewer(r)) { if (manual) MessageBox.Show($"Máš najnovšiu verziu ({AppInfo.Version}).", "Cloud"); return; }
+            Changed();
+            if (!Updater.IsNewer(r)) { if (manual) Toast("Máš najnovšiu verziu (" + AppInfo.Version + ")."); return; }
             if (!manual && Settings.S.SkippedVersion == r.Name) return;
             Balloon("Nová verzia Cloudu " + r.Name, "Klikni sem a nainštaluj ju.", ToolTipIcon.Info, async () => await AskInstall(r));
             if (manual) await AskInstall(r);
         }
-        catch (Exception ex) { if (manual) MessageBox.Show("Aktualizácie sa nedajú skontrolovať: " + ex.Message, "Cloud"); }
+        catch (Exception ex) { if (manual) Toast("Aktualizácie sa nedajú skontrolovať: " + ex.Message); }
+    }
+
+    private void Toast(string msg)
+    {
+        foreach (var f in new UiForm[] { _panel, _prefs }) if (f is { IsDisposed: false, Visible: true }) f.Post(new { type = "toast", msg });
     }
 
     private async Task AskInstall(Updater.Release r)
     {
         var notes = string.IsNullOrWhiteSpace(r.Notes) ? "" : "\n\n" + (r.Notes.Length > 900 ? r.Notes[..900] + "…" : r.Notes);
-        var a = MessageBox.Show($"Je dostupná verzia {r.Name} (máš {AppInfo.Version}).{notes}\n\nNainštalovať teraz? Aplikácia sa reštartuje.", "Aktualizácia Cloudu", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
+        var a = MessageBox.Show($"Je dostupná verzia {r.Name} (máš {AppInfo.Version}).{notes}\n\nNainštalovať teraz? Cloud sa reštartuje.", "Aktualizácia Cloudu", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Information);
         if (a == DialogResult.No) { Settings.S.SkippedVersion = r.Name; Settings.Save(); return; }
         if (a != DialogResult.Yes) return;
         try
@@ -289,18 +623,64 @@ public class TrayApp : ApplicationContext
             await Updater.Install(r);
             Quit();
         }
-        catch (Exception ex) { MessageBox.Show("Aktualizácia zlyhala: " + ex.Message, "Cloud"); UpdateTooltip(); }
+        catch (Exception ex) { MessageBox.Show("Aktualizácia zlyhala: " + ex.Message, "Cloud"); }
     }
 
     private void Quit()
     {
-        _poll.Stop();
+        _poll.Stop(); _tick.Stop();
         _sync.Stop();
         _shots.Dispose();
-        if (_main != null) { _main.AllowClose = true; _main.Close(); }
-        if (_canvas != null) { _canvas.AllowClose = true; _canvas.Close(); }
+        foreach (var f in new Form[] { _panel, _prefs, _login, _canvas })
+        {
+            if (f == null || f.IsDisposed) continue;
+            if (f is UiForm u) u.AllowClose = true;
+            if (f is CanvasForm c) c.AllowClose = true;
+            f.Close();
+        }
         _icon.Visible = false;
         _icon.Dispose();
         ExitThread();
+    }
+}
+
+/// <summary>Ikona v lište s odznakom stavu.</summary>
+internal static class TrayIcons
+{
+    [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr h);
+
+    public static Icon Badge(string state)
+    {
+        int sz = SystemInformation.SmallIconSize.Width > 16 ? 32 : 16;
+        using var bmp = new Bitmap(sz, sz);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var baseIco = new Icon(AppInfo.Icon, sz, sz)) g.DrawIcon(baseIco, new Rectangle(0, 0, sz, sz));
+            if (state == "off")
+            {
+                using var veil = new SolidBrush(Color.FromArgb(150, 255, 255, 255));
+                g.FillRectangle(veil, 0, 0, sz, sz);
+            }
+            else
+            {
+                float d = sz * 0.56f, x = sz - d, y = sz - d;
+                var col = state == "err" ? Color.FromArgb(217, 48, 37) : state == "pause" ? Color.FromArgb(95, 99, 104) : Color.FromArgb(26, 115, 232);
+                using (var w = new SolidBrush(Color.White)) g.FillEllipse(w, x - 1, y - 1, d + 2, d + 2);
+                using (var b = new SolidBrush(col)) g.FillEllipse(b, x, y, d, d);
+                using var pen = new Pen(Color.White, Math.Max(1.5f, sz / 14f)) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+                float cx = x + d / 2, cy = y + d / 2, r = d * 0.26f;
+                if (state == "up") { g.DrawLine(pen, cx, cy + r, cx, cy - r); g.DrawLine(pen, cx - r * 0.8f, cy - r * 0.2f, cx, cy - r); g.DrawLine(pen, cx + r * 0.8f, cy - r * 0.2f, cx, cy - r); }
+                else if (state == "pause") { g.DrawLine(pen, cx - r * 0.45f, cy - r, cx - r * 0.45f, cy + r); g.DrawLine(pen, cx + r * 0.45f, cy - r, cx + r * 0.45f, cy + r); }
+                else { g.DrawLine(pen, cx, cy - r, cx, cy + r * 0.25f); g.DrawLine(pen, cx, cy + r * 0.85f, cx, cy + r * 0.9f); }
+            }
+        }
+        return Icon.FromHandle(bmp.GetHicon());
+    }
+
+    public static void Destroy(Icon i)
+    {
+        if (i == null) return;
+        try { DestroyIcon(i.Handle); i.Dispose(); } catch { }
     }
 }
