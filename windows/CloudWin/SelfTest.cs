@@ -223,6 +223,17 @@ public static class SelfTest
                 CanvasForm.SetClipboardPng(TestPng(640, 360));
                 await Task.Delay(1500);
                 Ok(captured.Count == 1, "obrázok v schránke zachytený", fatal: false);
+                // schránka sa zmení, ale obrázok v nej ostane ten istý (napr. Win+Shift+S pri spustení) – nesmie sa otvoriť starý screenshot
+                var same = ScreenshotWatcher.ClipboardPng();
+                var obj = new DataObject();
+                obj.SetData("PNG", false, new MemoryStream(same));
+                obj.SetData(DataFormats.UnicodeText, "iný formát");
+                Clipboard.SetDataObject(obj, true, 5, 100);
+                await Task.Delay(1200);
+                Ok(captured.Count == 1, "rovnaký obrázok v schránke sa znova nezachytí");
+                CanvasForm.SetClipboardPng(TestPng(700, 420));
+                await Task.Delay(1500);
+                Ok(captured.Count == 2, "druhý screenshot sa zachytí");
                 // zložka Snímky obrazovky
                 var dir = ScreenshotWatcher.ScreenshotsFolder();
                 Directory.CreateDirectory(dir);

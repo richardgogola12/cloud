@@ -70,6 +70,8 @@ public sealed class ScreenshotWatcher : NativeWindow, IDisposable
     private FileSystemWatcher _folder;
     private long _lastKey, _lastShot, _ignoreUntil;
     private string _lastHash;
+    /// <summary>odtlačok obrázka, ktorý je (bol) v schránke – rovnaký obrázok sa nezachytí znova</summary>
+    private string _clipHash;
 
     /// <summary>PNG bajty a návrh názvu.</summary>
     public event Action<byte[], string> Captured;
@@ -85,6 +87,8 @@ public sealed class ScreenshotWatcher : NativeWindow, IDisposable
         var on = Settings.S.ShotsEnabled;
         if (on)
         {
+            // obrázok, ktorý už v schránke je, nie je nový screenshot
+            if (_clipHash == null) { try { var cur = ClipboardPng(); _clipHash = cur != null ? Hash(cur) : ""; } catch { _clipHash = ""; } }
             Native.AddClipboardFormatListener(Handle);
             if (_hook == IntPtr.Zero) _hook = Native.SetWindowsHookEx(Native.WH_KEYBOARD_LL, _proc, Native.GetModuleHandle(null), 0);
         }
@@ -134,14 +138,22 @@ public sealed class ScreenshotWatcher : NativeWindow, IDisposable
 
     private void OnClipboard()
     {
-        if (!Settings.S.ShotsEnabled || AppInfo.Now < _ignoreUntil) return;
-        bool shot = Settings.S.ShotsMode == 1 || AppInfo.Now - _lastKey < 120_000 || FromSnipApp();
-        if (!shot) return;
+        if (!Settings.S.ShotsEnabled) return;
         var png = ClipboardPng();
         if (png == null) return;
+        // Schránka hlási zmenu aj vtedy, keď v nej ostal starý obrázok (napr. Win+Shift+S pri spustení výstrižku
+        // alebo iný program pridá text) – vtedy by sa otvoril predošlý screenshot. Rovnaký obrázok preto preskočíme.
+        var hash = Hash(png);
+        if (hash == _clipHash) return;
+        _clipHash = hash;
+        if (AppInfo.Now < _ignoreUntil) return; // obrázok, ktorý skopírovala sama aplikácia (Kopírovať z plátna)
+        bool shot = Settings.S.ShotsMode == 1 || AppInfo.Now - _lastKey < 120_000 || FromSnipApp();
+        if (!shot) return;
         _lastKey = 0;
         Emit(png, "Screenshot " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss"));
     }
+
+    private static string Hash(byte[] b) => Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(b));
 
     private static bool FromSnipApp()
     {
@@ -208,7 +220,7 @@ public sealed class ScreenshotWatcher : NativeWindow, IDisposable
 
     private void Emit(byte[] png, string name)
     {
-        var hash = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(png));
+        var hash = Hash(png);
         if (hash == _lastHash && AppInfo.Now - _lastShot < 10_000) return;
         _lastHash = hash;
         _lastShot = AppInfo.Now;
