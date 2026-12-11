@@ -137,6 +137,7 @@ public class TrayApp : ApplicationContext
                 pending = s.Pairs.Where(p => p.Enabled).Sum(p => stats[p.Id].Pending),
                 errors = s.Pairs.Where(p => p.Enabled).Sum(p => stats[p.Id].Errors),
                 queue = Math.Max(active.Count, _queued),
+                problem = s.Pairs.Where(p => p.Enabled && p.LastError != null && !p.LastError.StartsWith("Nepodarilo")).Select(p => p.LastError).FirstOrDefault(),
                 uploading = active.Count > 0 ? new { name = active[0].Name, pct = active[0].Pct } : null,
                 active = active.Select(a => new { name = a.Name, folder = a.Folder, size = a.Size, pct = a.Pct }),
                 offline = s.SyncEnabled && s.Pairs.Any(p => p.Enabled) ? offline : null,
@@ -180,7 +181,7 @@ public class TrayApp : ApplicationContext
     {
         var s = Settings.S;
         var active = Activity.ActiveList();
-        var errors = s.Pairs.Where(p => p.Enabled).Sum(p => SyncEngine.Stats(p.Id).Errors) > 0;
+        var errors = s.Pairs.Where(p => p.Enabled).Sum(p => SyncEngine.Stats(p.Id).Errors) > 0 || s.Pairs.Any(p => p.Enabled && p.LastError != null);
         var st = !Settings.LoggedIn ? "off" : active.Count > 0 ? "up" : errors ? "err" : !s.SyncEnabled && s.Pairs.Count > 0 ? "pause" : "";
         var tip = st switch
         {

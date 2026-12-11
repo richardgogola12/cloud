@@ -102,6 +102,7 @@
     if (!y.enabled) return { cls: 'paused', icon: 'bi-pause-fill', t1: 'Synchronizácia je pozastavená', t2: 'Nové súbory sa nenahrávajú' };
     if (y.offline) return { cls: 'paused', icon: 'bi-wifi-off', t1: 'Čaká na pripojenie', t2: y.offline };
     if (y.errors) return { cls: 'err', icon: 'bi-exclamation-lg', t1: y.errors + ' ' + plural(y.errors, 'súbor sa nepodarilo', 'súbory sa nepodarilo', 'súborov sa nepodarilo') + ' nahrať', t2: 'Klikni sem a skús to znova' };
+    if (y.problem) return { cls: 'err', icon: 'bi-exclamation-lg', t1: 'Problém so zálohovaním', t2: y.problem };
     if (y.pending) return { cls: 'busy', icon: 'bi-hourglass-split', t1: 'Čaká na nahratie: ' + y.pending, t2: y.nextIn ? 'Nahrá sa o ' + y.nextIn + ' s' : 'Čoskoro sa nahrá' };
     if (!y.pairs) return { cls: 'off', icon: 'bi-folder-plus', t1: 'Žiadne zložky na zálohovanie', t2: 'Pridaj zložku z počítača' };
     return { cls: '', icon: 'bi-check-lg', t1: 'Všetko je zálohované', t2: y.last ? 'Naposledy skontrolované ' + ago(y.last) : 'Zložky: ' + y.pairs };
@@ -147,7 +148,7 @@
     ]);
     $('#pStatus').onclick = (e) => {
       if (e.target.closest('#pPause')) return;
-      if (S.sync && S.sync.errors) send('requeue-all'); else if (!S.account) send('add-account'); else send('prefs', { section: 'pc' });
+      if (S.sync && S.sync.errors && !S.sync.problem) send('requeue-all'); else if (!S.account) send('add-account'); else send('prefs', { section: 'pc' });
     };
     if ($('#pPause')) $('#pPause').onclick = () => send('set', { key: 'SyncEnabled', value: !S.sync.enabled });
     $$('.tab').forEach((b) => (b.onclick = () => { ui.tab = b.dataset.tab; renderPanel(); if (ui.tab === 'notif') send('notif-read'); }));
