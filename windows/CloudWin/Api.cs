@@ -119,7 +119,14 @@ public class Api
             if (resp.StatusCode == HttpStatusCode.Unauthorized) throw new ApiException("Prihlásenie vypršalo – prihlás sa znova.", 401);
             JsonElement json;
             try { json = JsonDocument.Parse(body).RootElement.Clone(); }
-            catch { throw new ApiException($"Server vrátil neplatnú odpoveď (HTTP {(int)resp.StatusCode}). Skontroluj adresu servera.", (int)resp.StatusCode); }
+            catch
+            {
+                // časť odpovede do správy a denníka – podľa nej sa dá zistiť, čo požiadavku odmietlo (napr. firewall hostingu)
+                var hint = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(body ?? "", "<[^>]+>", " "), @"\s+", " ").Trim();
+                if (hint.Length > 160) hint = hint[..160] + "…";
+                Log.Error($"{req.Method} {req.RequestUri?.PathAndQuery} → HTTP {(int)resp.StatusCode}: {hint}");
+                throw new ApiException($"Server vrátil neplatnú odpoveď (HTTP {(int)resp.StatusCode}{(hint != "" ? ": " + hint : "")}).", (int)resp.StatusCode);
+            }
             if (!json.Bool("ok"))
                 throw new ApiException(json.Str("error", "Neznáma chyba servera"), (int)resp.StatusCode, json.Bool("need_code"));
             return json;
@@ -180,19 +187,36 @@ public class Api
         return new UploadInit(j.Str("id"), j.Long("received"), (int)j.Long("chunk", 2 * 1024 * 1024));
     }
 
+    /// <summary>
+    /// Jedna časť súboru. Multipart je poskladaný ako v prehliadači / Android aplikácii (boundary bez úvodzoviek,
+    /// mená v úvodzovkách, bez filename*), lebo niektoré servery (mod_security) iný tvar odmietnu s HTTP 400.
+    /// Prázdny súbor sa posiela bez časti „chunk“ – server ho dokončí aj bez nej.
+    /// </summary>
     public Task<JsonElement> UploadChunk(string id, long offset, byte[] data, int len, CancellationToken ct)
     {
         var r = Req(HttpMethod.Post, "api.php?action=upload_chunk");
-        var mp = new MultipartFormDataContent
+        var boundary = "----CloudWindows" + Guid.NewGuid().ToString("N");
+        var mp = new MultipartContent("form-data", boundary);
+        mp.Headers.Remove("Content-Type");
+        mp.Headers.TryAddWithoutValidation("Content-Type", "multipart/form-data; boundary=" + boundary);
+        mp.Add(Field("id", id));
+        mp.Add(Field("offset", offset.ToString()));
+        if (len > 0)
         {
-            { new StringContent(id), "id" },
-            { new StringContent(offset.ToString()), "offset" },
-        };
-        var bc = new ByteArrayContent(data, 0, len);
-        bc.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        mp.Add(bc, "chunk", "chunk");
+            var bc = new ByteArrayContent(data, 0, len);
+            bc.Headers.TryAddWithoutValidation("Content-Disposition", "form-data; name=\"chunk\"; filename=\"chunk\"");
+            bc.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            mp.Add(bc);
+        }
         r.Content = mp;
         return Exec(r, ct);
+    }
+
+    private static HttpContent Field(string name, string value)
+    {
+        var c = new ByteArrayContent(Encoding.UTF8.GetBytes(value));
+        c.Headers.TryAddWithoutValidation("Content-Disposition", "form-data; name=\"" + name + "\"");
+        return c;
     }
 
     public async Task UploadCancel(string id) { try { await Post("api.php?action=upload_cancel", ("id", id)); } catch { } }

@@ -78,6 +78,10 @@ ok((await sent(p, 'notif-read')).length === 1, 'panel: upozornenia prečítané'
 await shot(p, 'panel-upozornenia');
 await p.click('#pMenu');
 ok(await p.isVisible('text=Predvoľby'), 'panel: ponuka');
+// hostiteľ posiela stav každú sekundu – ponuka nesmie zmiznúť
+await p.evaluate((st) => { st.sync.uploading.pct = 77; window.__push({ type: 'state', state: st }); }, STATE);
+await p.waitForTimeout(300);
+ok(await p.isVisible('#menu'), 'panel: ponuka ostane otvorená pri novom stave');
 await shot(p, 'panel-menu');
 await p.click('text=Pozastaviť synchronizáciu');
 ok((await sent(p, 'set')).some((m) => m.key === 'SyncEnabled' && m.value === false), 'panel: pozastavenie');

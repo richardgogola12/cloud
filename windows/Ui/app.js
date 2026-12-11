@@ -9,6 +9,7 @@
   const app = document.getElementById('app');
   const modal = document.getElementById('modal');
   let S = null; // posledný stav od hostiteľa
+  let lastState = '', pending = false;
   let folders = null; // zložky v Cloude [{id, path}]
   const ui = { tab: 'activity', section: new URLSearchParams(location.search).get('section') || 'pc', upload: null, edit: null, login: {}, busy: false };
 
@@ -83,7 +84,10 @@
     setTimeout(() => document.addEventListener('mousedown', outside), 0);
   }
   function outside(e) { if (!e.target.closest('#menu')) closeMenu(); }
-  function closeMenu() { const m = $('#menu'); if (m) m.remove(); document.removeEventListener('mousedown', outside); }
+  function closeMenu() {
+    const m = $('#menu'); if (m) m.remove(); document.removeEventListener('mousedown', outside);
+    if (m && pending) { pending = false; setTimeout(() => { if (!$('#menu')) render(); }, 0); }
+  }
 
   function openModal(html, onMount) {
     modal.innerHTML = '<div class="dlg">' + html + '</div>'; modal.hidden = false;
@@ -109,6 +113,11 @@
   }
 
   function renderPanel() {
+    const keepScroll = $('#pList') ? $('#pList').scrollTop : 0;
+    renderPanel0();
+    if ($('#pList')) $('#pList').scrollTop = keepScroll;
+  }
+  function renderPanel0() {
     if (!S) { app.innerHTML = '<div class="empty"><i class="bi bi-arrow-repeat spin"></i></div>'; return; }
     const st = statusInfo(), n = (S.notifications || []).filter((x) => !x.read).length;
     const q = S.quota;
@@ -416,12 +425,16 @@
   // ======================================================================
   // správy od hostiteľa
   // ======================================================================
-  function render() { closeMenu(); if (view === 'prefs') renderPrefs(); else if (view === 'login') renderLogin(); else renderPanel(); }
+  function render() { if ($('#menu')) { pending = true; return; } if (view === 'prefs') renderPrefs(); else if (view === 'login') renderLogin(); else renderPanel(); }
 
   function onMessage(m) {
     switch (m.type) {
       case 'state': {
-        const first = !S; S = m.state;
+        const first = !S;
+        const json = JSON.stringify(m.state);
+        if (!first && json === lastState) return; // nič sa nezmenilo – neprekresľovať (ponuka a posun ostanú)
+        lastState = json; S = m.state;
+        if (!first && $('#menu')) { pending = true; return; } // otvorená ponuka – prekreslí sa po jej zavretí
         if (view === 'login' && !first) return;
         if (view === 'prefs' && !first && !modal.hidden) { if (ui.section === 'log') { const b = $('#logBox'); if (b) b.innerHTML = logHtml(); } return; }
         if (first && m.section) ui.section = m.section;

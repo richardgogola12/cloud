@@ -125,6 +125,18 @@ public static class SelfTest
         Ok(f.Long("id") > 0 && last == data.Length && calls >= 2, $"nahratie po častiach ({calls} častí)");
         var f2 = await api.UploadFile(big, root, "", null, null, null, ct);
         Ok(f2.Bool("unchanged"), "rovnaký súbor sa nenahrá znova");
+        // prázdny súbor v podzložke s medzerami (ako „Nový priečinok/Nový textový dokument.txt“)
+        var emptyDir = Path.Combine(local, "New folder");
+        Directory.CreateDirectory(emptyDir);
+        var empty = Path.Combine(emptyDir, "New Text Document.txt");
+        File.WriteAllBytes(empty, Array.Empty<byte>());
+        var fe = await api.UploadFile(empty, root, "New folder/New Text Document.txt", null, null, null, ct);
+        Ok(fe.Long("id") > 0, "prázdny súbor v podzložke s medzerami");
+        pair.DeleteAfter = false; pair.UploadDelay = 1;
+        File.WriteAllBytes(Path.Combine(emptyDir, "Prázdny 2.txt"), Array.Empty<byte>());
+        eng.RunPair(api, pair, ct); Thread.Sleep(1300);
+        r = eng.RunPair(api, pair, ct);
+        Ok(r.uploaded >= 1 && SyncEngine.Stats(pair.Id).Errors == 0, "synchronizácia prázdneho súboru");
         var png = TestPng(320, 200);
         var up = await api.UploadBytes(png, "plátno-test.png", root);
         Ok(up.Long("id") > 0, "nahratie upraveného screenshotu z pamäte");
