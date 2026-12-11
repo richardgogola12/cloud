@@ -234,6 +234,21 @@ public static class SelfTest
                 CanvasForm.SetClipboardPng(TestPng(700, 420));
                 await Task.Delay(1500);
                 Ok(captured.Count == 2, "druhý screenshot sa zachytí");
+                // režim „iba screenshoty“: obrázok bez PrtScn / Win+Shift+S sa nezachytí, po stlačení áno
+                Settings.S.ShotsMode = 0;
+                CanvasForm.SetClipboardPng(TestPng(300, 200));
+                await Task.Delay(1200);
+                Ok(captured.Count == 2, "obyčajný skopírovaný obrázok sa v režime screenshotov nezachytí");
+                watcher.SimulateKey();
+                await Task.Delay(700);
+                CanvasForm.SetClipboardPng(TestPng(310, 210));
+                await Task.Delay(1500);
+                Ok(captured.Count == 3, "po PrtScn sa nový obrázok v schránke zachytí");
+                watcher.SimulateKey();
+                await Task.Delay(700);
+                CanvasForm.SetClipboardPng(TestPng(320, 220));
+                await Task.Delay(1500);
+                Ok(captured.Count == 4, "aj ďalší screenshot hneď po ňom");
                 // zložka Snímky obrazovky
                 var dir = ScreenshotWatcher.ScreenshotsFolder();
                 Directory.CreateDirectory(dir);

@@ -17,6 +17,7 @@ internal static class Native
     [DllImport("user32.dll", SetLastError = true)] public static extern bool AddClipboardFormatListener(IntPtr hwnd);
     [DllImport("user32.dll", SetLastError = true)] public static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern IntPtr GetClipboardOwner();
+    [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
     [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc fn, IntPtr hMod, uint threadId);
     [DllImport("user32.dll")] public static extern bool UnhookWindowsHookEx(IntPtr hhk);
@@ -76,9 +77,20 @@ public sealed class ScreenshotWatcher : NativeWindow, IDisposable
     /// <summary>PNG bajty a návrh názvu.</summary>
     public event Action<byte[], string> Captured;
 
+    // Po PrtScn / Win+Shift+S a po každej zmene schránky ju chvíľu kontrolujeme aj opakovane: nástroj na výstrižky
+    // vloží obrázok až po výbere oblasti a schránku môže mať pri prvej správe ešte otvorenú (čítanie by zlyhalo).
+    private readonly System.Windows.Forms.Timer _poll = new() { Interval = 350 };
+    private long _pollUntil;
+    private uint _seenSeq;
+
     public ScreenshotWatcher()
     {
         _proc = HookProc;
+        _poll.Tick += (_, _) =>
+        {
+            if (AppInfo.Now > _pollUntil) { _poll.Stop(); return; }
+            if (Native.GetClipboardSequenceNumber() != _seenSeq || _readFailed) Check("kontrola");
+        };
         CreateHandle(new CreateParams { Caption = "Cloud screenshot watcher", Parent = new IntPtr(-3) /* HWND_MESSAGE */ });
     }
 
@@ -101,6 +113,7 @@ public sealed class ScreenshotWatcher : NativeWindow, IDisposable
         if (on && Settings.S.ShotsFolder)
         {
             var dir = ScreenshotsFolder();
+            try { if (dir != null) Directory.CreateDirectory(dir); } catch { }
             if (dir != null && Directory.Exists(dir))
             {
                 _folder = new FileSystemWatcher(dir) { NotifyFilter = NotifyFilters.FileName, IncludeSubdirectories = false };
@@ -122,8 +135,11 @@ public sealed class ScreenshotWatcher : NativeWindow, IDisposable
         if (nCode >= 0 && (wParam == Native.WM_KEYDOWN || wParam == Native.WM_SYSKEYDOWN))
         {
             int vk = Marshal.ReadInt32(lParam);
-            if (vk == Native.VK_SNAPSHOT) _lastKey = AppInfo.Now;
-            else if (vk == Native.VK_S && Down(Native.VK_SHIFT) && (Down(Native.VK_LWIN) || Down(Native.VK_RWIN))) _lastKey = AppInfo.Now;
+            if (vk == Native.VK_SNAPSHOT || (vk == Native.VK_S && Down(Native.VK_SHIFT) && (Down(Native.VK_LWIN) || Down(Native.VK_RWIN))))
+            {
+                _lastKey = AppInfo.Now;
+                Watch(90_000);
+            }
         }
         return Native.CallNextHookEx(_hook, nCode, wParam, lParam);
     }
@@ -132,25 +148,55 @@ public sealed class ScreenshotWatcher : NativeWindow, IDisposable
 
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == Native.WM_CLIPBOARDUPDATE) { try { OnClipboard(); } catch (Exception ex) { Log.Error("Schránka: " + ex.Message); } }
+        if (m.Msg == Native.WM_CLIPBOARDUPDATE) { Watch(6000); Check("zmena schránky"); }
         base.WndProc(ref m);
     }
 
-    private void OnClipboard()
+    /// <summary>Kontrolovať schránku ešte <paramref name="ms"/> milisekúnd.</summary>
+    public void Watch(int ms)
     {
-        if (!Settings.S.ShotsEnabled) return;
-        var png = ClipboardPng();
-        if (png == null) return;
-        // Schránka hlási zmenu aj vtedy, keď v nej ostal starý obrázok (napr. Win+Shift+S pri spustení výstrižku
-        // alebo iný program pridá text) – vtedy by sa otvoril predošlý screenshot. Rovnaký obrázok preto preskočíme.
-        var hash = Hash(png);
-        if (hash == _clipHash) return;
-        _clipHash = hash;
-        if (AppInfo.Now < _ignoreUntil) return; // obrázok, ktorý skopírovala sama aplikácia (Kopírovať z plátna)
-        bool shot = Settings.S.ShotsMode == 1 || AppInfo.Now - _lastKey < 120_000 || FromSnipApp();
-        if (!shot) return;
-        _lastKey = 0;
-        Emit(png, "Screenshot " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss"));
+        _pollUntil = Math.Max(_pollUntil, AppInfo.Now + ms);
+        if (!_poll.Enabled) _poll.Start();
+    }
+
+    /// <summary>Pre samotest: ako keby používateľ stlačil PrtScn.</summary>
+    public void SimulateKey() { _lastKey = AppInfo.Now; Watch(90_000); }
+
+    private bool _readFailed;
+    private string _skipLogged;
+
+    private void Check(string why)
+    {
+        try
+        {
+            if (!Settings.S.ShotsEnabled) return;
+            var seq = Native.GetClipboardSequenceNumber();
+            var png = ClipboardPng(out var busy);
+            _readFailed = busy;
+            if (busy) return; // schránku má otvorenú iný program – skúsime pri ďalšej kontrole
+            _seenSeq = seq;
+            if (png == null) return;
+            // Schránka hlási zmenu aj vtedy, keď v nej ostal starý obrázok (napr. Win+Shift+S pri spustení výstrižku
+            // alebo iný program pridá text) – vtedy by sa otvoril predošlý screenshot. Rovnaký obrázok preto preskočíme.
+            var hash = Hash(png);
+            if (hash == _clipHash) return;
+            if (AppInfo.Now < _ignoreUntil) { _clipHash = hash; return; } // obrázok, ktorý skopírovala sama aplikácia
+            var snip = FromSnipApp();
+            bool shot = Settings.S.ShotsMode == 1 || AppInfo.Now - _lastKey < 120_000 || snip;
+            if (!shot)
+            {
+                if (_skipLogged != hash) Log.Info("Obrázok v schránke nie je screenshot (nebolo stlačené PrtScn ani Win+Shift+S) – v Predvoľbách môžeš zapnúť „Každý obrázok v schránke“.");
+                _skipLogged = hash;
+                _clipHash = hash;
+                return;
+            }
+            _clipHash = hash;
+            _lastKey = 0;
+            _pollUntil = 0;
+            Log.Info($"Screenshot zo schránky ({why}{(snip ? ", nástroj na výstrižky" : "")})");
+            Emit(png, "Screenshot " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss"));
+        }
+        catch (Exception ex) { Log.Error("Schránka: " + ex.Message); }
     }
 
     private static string Hash(byte[] b) => Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(b));
@@ -169,24 +215,28 @@ public sealed class ScreenshotWatcher : NativeWindow, IDisposable
     }
 
     /// <summary>Obrázok zo schránky ako PNG (formát PNG zachová priehľadnosť, inak bitmapa).</summary>
-    public static byte[] ClipboardPng()
+    public static byte[] ClipboardPng() => ClipboardPng(out _);
+
+    public static byte[] ClipboardPng(out bool busy)
     {
-        for (int i = 0; i < 5; i++)
+        busy = false;
+        for (int i = 0; i < 3; i++)
         {
             try
             {
                 var data = Clipboard.GetDataObject();
                 if (data == null) return null;
-                if (data.GetDataPresent("PNG") && data.GetData("PNG") is MemoryStream ms) return ms.ToArray();
+                if (data.GetDataPresent("PNG") && data.GetData("PNG") is MemoryStream ms && ms.Length > 0) return ms.ToArray();
                 if (!data.GetDataPresent(DataFormats.Bitmap) && !data.GetDataPresent(DataFormats.Dib)) return null;
                 using var img = Clipboard.GetImage();
-                if (img == null) return null;
+                if (img == null) { busy = true; return null; } // ohlásený, ale ešte nevložený obrázok
                 using var o = new MemoryStream();
                 img.Save(o, ImageFormat.Png);
                 return o.ToArray();
             }
-            catch (ExternalException) { Thread.Sleep(60); } // schránku má práve otvorenú iný program
+            catch (ExternalException) { Thread.Sleep(30); } // schránku má práve otvorenú iný program
         }
+        busy = true;
         return null;
     }
 
@@ -214,6 +264,7 @@ public sealed class ScreenshotWatcher : NativeWindow, IDisposable
                 img.Save(o, ImageFormat.Png);
                 bytes = o.ToArray();
             }
+            Log.Info("Screenshot zo zložky: " + Path.GetFileName(e.FullPath));
             Emit(bytes, Path.GetFileNameWithoutExtension(e.FullPath));
         });
     }
@@ -229,6 +280,7 @@ public sealed class ScreenshotWatcher : NativeWindow, IDisposable
 
     public void Dispose()
     {
+        _poll.Stop(); _poll.Dispose();
         try { Native.RemoveClipboardFormatListener(Handle); } catch { }
         if (_hook != IntPtr.Zero) { Native.UnhookWindowsHookEx(_hook); _hook = IntPtr.Zero; }
         _folder?.Dispose();
