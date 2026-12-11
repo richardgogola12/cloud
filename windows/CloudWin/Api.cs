@@ -253,7 +253,7 @@ public class Api
     }
 
     /// <summary>URL, ktorá webové okno prihlási tokenom (app.php?action=web) a presmeruje na <paramref name="to"/>.</summary>
-    public string WebLoginUrl(string to = "index.php") => Url("app.php?action=web&to=" + Uri.EscapeDataString(to));
+    public string WebLoginUrl(string to = "index.php") => Url("app.php?action=web&app=win&to=" + Uri.EscapeDataString(to));
 }
 
 public static class JsonExt

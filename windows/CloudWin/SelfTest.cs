@@ -36,7 +36,8 @@ public static class SelfTest
             ApplicationConfiguration.Initialize();
             Out.AppendLine($"Cloud {AppInfo.Version} · {AppInfo.UserAgent}");
             Core(args).GetAwaiter().GetResult();
-            CanvasAndShots();
+            CanvasAndShots(Arg(args, "--shots"));
+            if (Arg(args, "--shots") != "") WindowShots(Arg(args, "--shots"));
         }
         catch (Exception ex) { Ok(false, "výnimka: " + ex); }
         Out.AppendLine(_fail == 0 ? "VÝSLEDOK: OK" : $"VÝSLEDOK: {_fail} chýb");
@@ -153,7 +154,7 @@ public static class SelfTest
         return ms.ToArray();
     }
 
-    private static void CanvasAndShots()
+    private static void CanvasAndShots(string shotsDir)
     {
         if (!Web.RuntimeAvailable(out var ver)) { Ok(false, "WebView2 runtime chýba"); return; }
         Ok(true, "WebView2 " + ver);
@@ -193,6 +194,7 @@ public static class SelfTest
                 var clip = ScreenshotWatcher.ClipboardPng();
                 Ok(clip != null && clip.Length > 1000, "Kopírovať → obrázok v schránke", fatal: false);
                 Ok(captured.Count == 0, "vlastné kopírovanie sa nezachytí ako nový screenshot");
+                if (shotsDir != "") { Directory.CreateDirectory(shotsDir); var pv = await form.CapturePng(); if (pv != null) await File.WriteAllBytesAsync(Path.Combine(shotsDir, "platno.png"), pv); }
                 // zachytenie obrázka zo schránky (režim „každý obrázok“)
                 watcher.Apply();
                 await Task.Delay(300);
@@ -220,6 +222,54 @@ public static class SelfTest
         form.Shown += (_, _) => t.Start();
         Application.Run(form);
         watcher.Dispose();
+    }
+
+    /// <summary>Snímky okien aplikácie (kontrola rozloženia, príručka).</summary>
+    private static void WindowShots(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var host = new Form { ShowInTaskbar = false, Opacity = 0, Size = new Size(1, 1), StartPosition = FormStartPosition.Manual, Location = new Point(-50, -50) };
+        var t = new System.Windows.Forms.Timer { Interval = 200 };
+        t.Tick += async (_, _) =>
+        {
+            t.Stop();
+            try
+            {
+                await Snap(new LoginForm("https://cloud.demo.sk", "jana@demo.sk"), dir, "prihlasenie");
+                await Snap(new SettingsForm(), dir, "nastavenia");
+                await Snap(new PairDialog(null), dir, "pridat-zlozku");
+                var tmp = Path.Combine(Path.GetTempPath(), "cloud-shot-" + Guid.NewGuid().ToString("N")[..6]);
+                Directory.CreateDirectory(tmp);
+                Settings.S.Pairs.Add(new SyncPair { Local = tmp, RemoteId = 0, RemotePath = "Môj disk / Screenshoty", UploadDelay = 10, DeleteAfter = true, Initialized = true });
+                await Snap(new SyncForm(new SyncEngine()), dir, "synchronizacia");
+                File.WriteAllText(Path.Combine(tmp, "faktura.pdf"), new string('x', 120000));
+                File.WriteAllText(Path.Combine(tmp, "fotka.jpg"), new string('x', 2400000));
+                await Snap(new UploadForm(new[] { tmp }), dir, "nahrat");
+                var main = new MainForm { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0), Size = new Size(1280, 800) };
+                main.Show();
+                await Task.Delay(9000);
+                var png = await main.CapturePng();
+                if (png != null) await File.WriteAllBytesAsync(Path.Combine(dir, "web.png"), png);
+                Ok(png != null && png.Length > 10000, "webové rozhranie v okne aplikácie", fatal: false);
+                main.AllowClose = true; main.Close();
+            }
+            catch (Exception ex) { Ok(false, "snímky okien: " + ex.Message, fatal: false); }
+            finally { host.Close(); }
+        };
+        host.Shown += (_, _) => t.Start();
+        Application.Run(host);
+    }
+
+    private static async Task Snap(Form f, string dir, string name)
+    {
+        f.StartPosition = FormStartPosition.Manual;
+        f.Location = new Point(10, 10);
+        f.Show();
+        await Task.Delay(2500);
+        using var b = new Bitmap(f.Width, f.Height);
+        f.DrawToBitmap(b, new Rectangle(0, 0, f.Width, f.Height));
+        b.Save(Path.Combine(dir, name + ".png"), ImageFormat.Png);
+        f.Close();
     }
 
     private static async Task<JsonElement> State(CanvasForm f)

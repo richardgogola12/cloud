@@ -113,6 +113,19 @@ public class TrayApp : ApplicationContext
             {
                 if (logout) await Logout(); else Login(Settings.Current?.Server, Settings.Current?.Email);
             });
+            _main.AppLink += link => _ui.BeginInvoke(async () =>
+            {
+                switch (link)
+                {
+                    case "sync": ShowSync(); break;
+                    case "canvas": ShowCanvas(); break;
+                    case "settings": ShowSettings(); break;
+                    case "update": await CheckUpdate(true); break;
+                    case "upload-folder": Upload(null); break;
+                    case "account-add": Login(); break;
+                    case "logout": await Logout(); break;
+                }
+            });
         }
         Native.BringToFront(_main);
     }

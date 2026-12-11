@@ -6,6 +6,7 @@ Linux, Docker aj Windows, ako ho spravovať, zálohovať, aktualizovať a ako do
 <ul>
   <li><b>Server</b> – PHP 8.2+ bez frameworku, MySQL 8 / MariaDB 10.6+ (všetky tabuľky s prefixom, predvolene <code>cloud_</code>), Bootstrap 5, jQuery + Select2. Žiadne požiadavky na cudzie servery – knižnice sú v <code>assets/vendor</code>.</li>
   <li><b>Frontend</b> – jedna stránka disku (<code>index.php</code> + <code>assets/js/drive.js</code>), ktorá sa rozpráva s JSON API <code>api.php</code>. Ostatné stránky (účet, administrácia, príručka) sú klasické PHP stránky. PWA so <code>sw.js</code> (offline stránka, zdieľanie do aplikácie).</li>
+  <li><b>Windows aplikácia</b> – C# + WebView2: ten istý web, synchronizácia zložiek, nahrávanie (Odoslať do), upozornenia, samoaktualizácia a plátno na screenshoty.</li>
   <li><b>Android aplikácia</b> – Kotlin, WebView, ktorý zobrazuje ten istý web + natívne časti: prihlásenie, viac účtov, synchronizácia zložiek, nahrávanie na pozadí, zdieľanie do Cloudu, odtlačok prsta, upozornenia, samoaktualizácia.</li>
   <li><b>Úložisko</b> – súbory na disku servera v <code>storage/files/&lt;id používateľa&gt;/&lt;náhodný názov&gt;</code>, voliteľne šifrované AES-256-GCM. Názvy, zložky a metadáta sú v databáze.</li>
   <li><b>Aktualizácie</b> – vydania na GitHube (balík servera <code>cloud-server-X.Y.Z.zip</code> a <code>cloud-android.apk</code>); server sa aktualizuje z Administrácie jedným tlačidlom.</li>
@@ -19,8 +20,9 @@ Linux, Docker aj Windows, ako ho spravovať, zálohovať, aktualizovať a ako do
     <tr><td><code>server/install/</code></td><td>Inštalátor a <code>schema.sql</code> (základné tabuľky; novšie pridávajú migrácie)</td></tr>
     <tr><td><code>server/storage/</code></td><td>Predvolené úložisko (lepšie mimo webového priečinka – <code>storage_path</code>)</td></tr>
     <tr><td><code>android/</code></td><td>Projekt aplikácie (Gradle)</td></tr>
+    <tr><td><code>windows/</code></td><td>Windows aplikácia (C# .NET 8 + WebView2) a plátno na screenshoty (<code>windows/Canvas</code>)</td></tr>
     <tr><td><code>tests/</code></td><td><code>e2e.php</code> (end-to-end testy), <code>screens.mjs</code> (snímky a kontroly v Playwright), <code>help-demo.php</code> + <code>help-shots.mjs</code> (snímky príručky), <code>setup.php</code>, <code>housekeeping.php</code></td></tr>
-    <tr><td><code>.github/workflows/</code></td><td><code>tests.yml</code> (testy: MySQL, MariaDB ako na Pi, Windows, Android lint), <code>server.yml</code> (vydanie servera), <code>android.yml</code> (zostavenie APK), <code>vendor.yml</code> (kontrola knižníc)</td></tr>
+    <tr><td><code>.github/workflows/</code></td><td><code>tests.yml</code> (testy: MySQL, MariaDB ako na Pi, Windows, Android lint), <code>server.yml</code> (vydanie servera), <code>android.yml</code> (zostavenie APK), <code>windows.yml</code> (Windows aplikácia), <code>vendor.yml</code> (kontrola knižníc)</td></tr>
     <tr><td><code>tools/backup-decrypt.php</code></td><td>Rozšifruje zálohu databázy (<code>php tools/backup-decrypt.php záloha.sql.gz.enc</code>)</td></tr>
     <tr><td><code>tools/fetch-vendor.sh</code></td><td>Stiahne knižnice do <code>assets/vendor</code>; <code>tools/patch-luckysheet.py</code> + <code>luckysheet-sk.json</code> preložia Luckysheet do slovenčiny a odstránia odkazy na cudzie servery</td></tr>
     <tr><td><code>server/sheet.php</code></td><td>Editor tabuliek (Luckysheet v rámci nad diskom). Prevod súborov: <code>lsheet-io.js</code> (ExcelJS pre .xlsx, SheetJS pre .ods/.xls/.csv). Grafy, ktoré .xlsx neudrží, sú v tabuľke <code>cloud_sheet_extras</code> (platia iba pre verziu súboru, ku ktorej boli uložené).</td></tr>
@@ -182,8 +184,8 @@ odhlásenie zo všetkých zariadení, aktivita a zmazanie používateľa so vše
     <tr><td>Práca prehliadača</td><td><code>thumb_put</code> (náhľad videa, keď server nemá ffmpeg), <code>text_needed</code> + <code>text_put</code> (text z PDF pre hľadanie, keď nie je pdftotext)</td></tr>
   </tbody>
 </table>
-<h3>Android – app.php</h3>
-<p><code>info</code> (overenie servera), <code>login</code> (vráti token; pri zapnutom dvojstupňovom overení bez kódu odpovie <b>HTTP 428</b> s <code>need_code</code> a aplikácia pošle prihlásenie znova s <code>code</code>), <code>web</code> (token → session pre WebView), <code>me</code>, <code>notifications</code>, <code>logout</code>.
+<h3>Aplikácie – app.php</h3>
+<p><code>info</code> (overenie servera), <code>login</code> (vráti token; pri zapnutom dvojstupňovom overení bez kódu odpovie <b>HTTP 428</b> s <code>need_code</code> a aplikácia pošle prihlásenie znova s <code>code</code>), <code>web</code> (token → session pre WebView; <code>&amp;app=win</code> pre Windows), <code>me</code>, <code>notifications</code>, <code>logout</code>, <code>windows</code> (presmerovanie na stiahnutie Windows aplikácie).
 Aplikácia posiela token v hlavičke <code>X-Cloud-Token</code> a User-Agent <code>CloudAndroid/&lt;verzia&gt;</code>; WebView nastavuje cookie <code>cloud_app=1</code>
 (service worker požiadavky nemajú vlastný User-Agent) – podľa toho <code>is_android_app()</code> ukáže natívne položky menu.</p>
 <h3>WebDAV – dav.php</h3>
@@ -250,6 +252,21 @@ Podporuje PROPFIND, PROPPATCH, HEAD, GET (Range), PUT, MKCOL, MOVE, COPY, DELETE
   <li>Verzia: <code>MAJOR.MINOR</code> v <code>android/version.properties</code>, tretie číslo je poradové číslo zostavenia v GitHub Actions (<code>BUILD_NUMBER</code>); zostavenie a podpis robí workflow <code>android.yml</code>.</li>
 </ul>
 
+<?= h2('windows-dev', 'bi-windows', 'Windows aplikácia') ?>
+<p>Priečinok <code>windows/</code>: C# .NET 8 WinForms + <b>WebView2</b>, jeden samostatný <code>Cloud.exe</code> (self-contained, single-file, bez inštalácie .NET).
+Používa to isté API ako Android (<code>app.php</code> + <code>api.php</code> s hlavičkou <code>X-Cloud-Token</code>, User-Agent <code>CloudWindows/&lt;verzia&gt;</code>).</p>
+<ul>
+  <li><code>Program</code> – jedna inštancia (mutex + named pipe pre „Odoslať do“), prvé spustenie sa skopíruje do <code>%LOCALAPPDATA%\Programs\Cloud</code> (<code>Installer</code>: ponuka Štart, Odoslať do, spúšťanie po prihlásení, odinštalovanie v HKCU). Argumenty: <code>--upload súbory</code>, <code>--canvas</code>, <code>--minimized</code>, <code>--uninstall</code>, <code>--selftest</code>.</li>
+  <li><code>Core</code> – nastavenia v <code>%APPDATA%\Cloud\settings.json</code>, tokeny šifrované <b>DPAPI</b>; denník a stav synchronizácie v <code>%LOCALAPPDATA%\Cloud</code>.</li>
+  <li><code>Api</code> – HTTP klient, nahrávanie po častiach s pokračovaním, <code>Trust</code> = pripnutie SHA-256 odtlačku certifikátu s vlastným podpisom (aj pre WebView2).</li>
+  <li><code>MainForm</code> – web prihlásený cez <code>app.php?action=web&amp;app=win</code> (cookie <code>cloud_app=win</code>, <code>is_windows_app()</code>); odkazy <code>cloudapp://sync|canvas|settings|update</code> otvárajú natívne okná, <code>logout.php</code> odhlási účet v aplikácii, cudzie odkazy idú do prehliadača.</li>
+  <li><code>SyncEngine</code> – <code>FileSystemWatcher</code> + pravidelná kontrola; stav súborov (veľkosť, čas zmeny, <code>Seen</code>) v JSON; súbor sa nahrá až po <code>Seen + oneskorenie</code>, zmena odpočet resetuje; 5 pokusov, potom „Znova nahrať chybné“; meraná sieť cez <code>NetworkInformation</code>.</li>
+  <li><code>ScreenshotWatcher</code> – <code>AddClipboardFormatListener</code> + nízkoúrovňový hook klávesnice (PrtScn, Win+Shift+S) alebo vlastník schránky (Nástroj na vystrihovanie, ShareX, Greenshot…), sledovanie známej zložky Screenshots; duplicity (schránka + súbor) sa zlúčia.</li>
+  <li><code>CanvasForm</code> – plátno je HTML/JS v <code>windows/Canvas</code> (vložené do .exe, rozbalí sa do <code>%LOCALAPPDATA%\Cloud\canvas\&lt;verzia&gt;</code>, virtuálny host <code>https://canvas.cloud</code>). Správy: stránka → hostiteľ <code>ready, copy, save, upload, folder</code>; hostiteľ → stránka <code>image, folders, result</code>. Ikony z vendorovaného Bootstrap Icons – žiadne externé servery.</li>
+  <li><code>Updater</code> – vydania <code>windows-vX.Y.Z</code> so súborom <code>cloud-windows-X.Y.Z.exe</code>; nové .exe nahradí staré po ukončení (pomocný <code>.cmd</code>) a spustí sa znova.</li>
+  <li>Verzia: <code>MAJOR.MINOR</code> v <code>windows/version.properties</code>, tretie číslo je číslo behu workflow <code>windows.yml</code>. Workflow otestuje plátno v Chromiu (<code>tests/win-canvas.mjs</code>), zostaví .exe a spustí <code>Cloud.exe --selftest</code> proti skutočnému serveru na Windows (prihlásenie, oneskorená synchronizácia, Kôš po nahratí, nahrávanie po častiach, upozornenia, plátno vo WebView2, schránka a zložka Snímky obrazovky). Stiahnutie z webu: <code>app.php?action=windows</code> presmeruje na najnovšie vydanie.</li>
+</ul>
+
 <?= h2('procesy', 'bi-gear-wide-connected', 'Úlohy na pozadí') ?>
 <ul>
   <li><b>Denná údržba</b> (<code>housekeeping()</code>, prvá požiadavka dňa): vysypanie koša po N dňoch, upozornenie 3 dni vopred, staré nahrávania a dočasné súbory, štatistika, kontrola nových verzií servera.</li>
@@ -268,6 +285,7 @@ Podporuje PROPFIND, PROPPATCH, HEAD, GET (Range), PUT, MKCOL, MOVE, COPY, DELETE
   <li><b>Snímky príručky</b> – <code>help-demo.php</code> pripraví ukážkovú používateľku a <code>help-shots.mjs</code> nafotí obrazovky do <code>screens/help/</code>; tie sa (zmenšené do JPEG) kopírujú do <code>server/assets/help/</code>. Výrezy pre rýchly sprievodcu (<code>tour-0…10.jpg</code>) vytvorí <code>python3 tools/tour-images.py &lt;priečinok so snímkami&gt;</code>.</li>
   <li><b>server.yml</b> – keď sa zmení <code>server/VERSION</code>, vytvorí vydanie <code>server-vX.Y.Z</code> s balíkom ZIP.</li>
   <li><b>android.yml</b> – zostaví podpísané APK a vydanie <code>android-vX.Y.Z</code>.</li>
+  <li><b>windows.yml</b> – test plátna, zostavenie <code>Cloud.exe</code>, samotest proti serveru na Windows a vydanie <code>windows-vX.Y.Z</code>.</li>
 </ul>
 <h3>Ako vydať novú verziu</h3>
 <ol class="steps">

@@ -39,6 +39,8 @@ public static class Web
     public static void Apply(CoreWebView2 core)
     {
         core.Settings.IsStatusBarEnabled = false;
+        // server podľa toho zobrazí položky Windows aplikácie (Synchronizácia zložiek, Plátno…)
+        if (!core.Settings.UserAgent.Contains("CloudWindows/")) core.Settings.UserAgent += " CloudWindows/" + AppInfo.Version;
         core.Settings.AreDevToolsEnabled = Environment.GetEnvironmentVariable("CLOUD_DEVTOOLS") == "1";
         core.ServerCertificateErrorDetected += (_, e) =>
         {
@@ -117,6 +119,15 @@ public class CanvasForm : Form
     private void Send(object o)
     {
         try { _web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(o)); } catch (Exception ex) { Log.Error("Plátno: " + ex.Message); }
+    }
+
+    /// <summary>Snímka obsahu WebView2 (PNG) – pre samotest a príručku.</summary>
+    public async Task<byte[]> CapturePng()
+    {
+        if (_web.CoreWebView2 == null) return null;
+        using var ms = new MemoryStream();
+        await _web.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, ms);
+        return ms.ToArray();
     }
 
     public Task<string> Eval(string js) => _web.CoreWebView2.ExecuteScriptAsync(js);

@@ -13,6 +13,7 @@ const P = 'cloud_'; // prefix tabuliek
 define('APP_VERSION', trim((string)@file_get_contents(APP_ROOT . '/VERSION')) ?: '0.0.0');
 /** Beží stránka v Android aplikácii? (User-Agent; požiadavky cez service worker ho v WebView nemajú, preto aj cookie z prihlásenia aplikácie) */
 function is_android_app(): bool { return str_contains($_SERVER['HTTP_USER_AGENT'] ?? '', 'CloudAndroid/') || ($_COOKIE['cloud_app'] ?? '') === '1'; }
+function is_windows_app(): bool { return str_contains($_SERVER['HTTP_USER_AGENT'] ?? '', 'CloudWindows/') || ($_COOKIE['cloud_app'] ?? '') === 'win'; }
 
 function cfg(string $key, $default = null) { return $GLOBALS['CFG'][$key] ?? $default; }
 

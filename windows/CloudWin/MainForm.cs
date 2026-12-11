@@ -17,6 +17,8 @@ public class MainForm : Form
     public bool AllowClose { get; set; }
     /// <summary>true = používateľ sa vo webe odhlásil, false = prihlásenie vypršalo</summary>
     public event Action<bool> LoginRequired;
+    /// <summary>odkaz cloudapp://… z webu (sync, canvas, settings, update, upload-folder)</summary>
+    public event Action<string> AppLink;
 
     public MainForm()
     {
@@ -107,6 +109,12 @@ public class MainForm : Form
 
     private void OnNavigating(object sender, CoreWebView2NavigationStartingEventArgs e)
     {
+        if (e.Uri.StartsWith("cloudapp://", StringComparison.OrdinalIgnoreCase))
+        {
+            e.Cancel = true;
+            AppLink?.Invoke(e.Uri["cloudapp://".Length..].Split('?')[0].Trim('/'));
+            return;
+        }
         var acc = Settings.Current;
         if (acc == null || !Uri.TryCreate(e.Uri, UriKind.Absolute, out var u)) return;
         if (!SameServer(u, acc.Server))
@@ -161,6 +169,15 @@ public class MainForm : Form
     public static void OpenExternal(string url)
     {
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+    }
+
+    /// <summary>Snímka obsahu WebView2 (PNG) – pre samotest a príručku.</summary>
+    public async Task<byte[]> CapturePng()
+    {
+        if (_web.CoreWebView2 == null) return null;
+        using var ms = new MemoryStream();
+        await _web.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, ms);
+        return ms.ToArray();
     }
 
     private void ShowMsg(string text) { _msg.Text = text; _msg.Visible = true; _msg.BringToFront(); }

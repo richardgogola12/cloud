@@ -94,9 +94,16 @@ jobs:
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'selftest.txt'
-          $p = Start-Process -FilePath dist/cloud-windows.exe -ArgumentList @('--selftest','--server','http://127.0.0.1:8080','--email','beata@test.sk','--password','Heslo1234','--out',$out) -PassThru -Wait
+          $p = Start-Process -FilePath dist/cloud-windows.exe -ArgumentList @('--selftest','--server','http://127.0.0.1:8080','--email','beata@test.sk','--password','Heslo1234','--out',$out,'--shots',(Join-Path $PWD 'win-shots')) -PassThru -Wait
           if (Test-Path $out) { Get-Content $out } else { 'Výsledok chýba' }
           if ($p.ExitCode -ne 0) { "Samotest zlyhal (kód $($p.ExitCode))"; exit 1 }
+
+      - name: Snímky okien
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: okna-aplikacie
+          path: win-shots
 
       - name: Artefakt
         uses: actions/upload-artifact@v6

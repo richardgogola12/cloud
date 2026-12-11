@@ -47,7 +47,7 @@ public class UploadForm : Form
                     Add(f, Path.GetRelativePath(root, f).Replace('\\', '/'));
             }
         }
-        _state.Text = $"{_items.Count} súborov · {Size(_items.Sum(i => new FileInfo(i.path).Length))}";
+        _state.Text = $"{_items.Count} súborov · {FmtSize(_items.Sum(i => new FileInfo(i.path).Length))}";
     }
 
     private void Add(string path, string rel)
@@ -113,7 +113,7 @@ public class UploadForm : Form
         finally { _running = false; _start.Enabled = true; _cancel.Text = "Zavrieť"; AllowDrop = true; }
     }
 
-    private static string Size(long b) => b < 1024 * 1024 ? $"{b / 1024.0:0.#} kB" : b < 1024L * 1024 * 1024 ? $"{b / 1048576.0:0.#} MB" : $"{b / 1073741824.0:0.##} GB";
+    private static string FmtSize(long b) => b < 1024 * 1024 ? $"{b / 1024.0:0.#} kB" : b < 1024L * 1024 * 1024 ? $"{b / 1048576.0:0.#} MB" : $"{b / 1073741824.0:0.##} GB";
 
     protected override void OnLoad(EventArgs e) { _bar.Maximum = 1000; base.OnLoad(e); }
 }

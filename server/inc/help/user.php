@@ -514,6 +514,62 @@ V nastaveniach aplikácie je aj voľba <b>Odomykať odtlačkom prsta</b> pri otv
 <p>V menu <b>Server</b> zmeníš adresu servera (napr. doma cez Wi-Fi a mimo domu cez Tailscale) a tlačidlom <b>Otestovať</b> overíš spojenie.</p>
 <div class="note">Aplikácia si na disk telefónu neukladá miniatúry ani zoznamy súborov – všetko zostáva na serveri. V telefóne sú iba súbory, ktoré si sám stiahneš alebo synchronizuješ.</div>
 
+<?= h2('windows', 'bi-windows', 'Aplikácia pre Windows') ?>
+<p>Aplikácia pre Windows vie to isté čo aplikácia pre Android – celý Cloud v okne, synchronizáciu zložiek, nahrávanie, upozornenia a samoaktualizáciu –
+a navyše <b>zachytáva screenshoty</b> a hneď ich otvorí na plátne, kde ich môžeš označiť a poslať ďalej.</p>
+<h3>Inštalácia a prihlásenie</h3>
+<ol class="steps">
+  <li>V <b>Môj účet</b> klikni na <b>Windows aplikácia</b> a spusti stiahnutý súbor <code>cloud-windows.exe</code>.</li>
+  <li>Ak Windows SmartScreen zobrazí upozornenie, klikni na <b>Ďalšie informácie → Spustiť aj tak</b>.</li>
+  <li>Aplikácia sa nainštaluje sama – <b>bez práv administrátora</b> – do ponuky Štart (Cloud, Cloud – plátno) a spúšťa sa po prihlásení do Windows.</li>
+  <li>Zadaj adresu servera, e-mail a heslo (pri dvojstupňovom overení aj kód). Server s vlastným certifikátom potvrdíš raz – aplikácia si zapamätá jeho odtlačok.</li>
+</ol>
+<p>Aplikácia beží v <b>systémovej lište</b> pri hodinách (ikona Cloudu). Kliknutím otvoríš Cloud, pravým tlačidlom máš ponuku: Plátno, Nahrať súbory,
+Synchronizácia zložiek, Účty, Nastavenia, Denník a Ukončiť. Zavretím okna sa aplikácia len skryje (dá sa zmeniť v nastaveniach).
+Novú verziu ponúkne sama; odinštaluješ ju v <b>Nastavenia Windows → Aplikácie</b>.</p>
+<h3>Screenshoty na plátne</h3>
+<?= fig('u-platno', 'Plátno: screenshot so šípkou, rámčekom, zvýraznením, číslami krokov a textom.') ?>
+<p>Stlač <kbd>PrtScn</kbd>, <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> alebo použi Nástroj na vystrihovanie – snímka sa hneď otvorí na plátne.
+Zachytí sa aj <kbd>Win</kbd>+<kbd>PrtScn</kbd> (súbor v zložke <i>Obrázky\Snímky obrazovky</i>). Na plátne máš:</p>
+<table class="table table-sm">
+  <thead><tr><th style="width:32%">Nástroj</th><th>Čo robí</th></tr></thead>
+  <tbody>
+    <tr><td>Výber <kbd>V</kbd></td><td>Klikni na nakreslený prvok, posuň ho, zmeň mu farbu alebo hrúbku, <kbd>Delete</kbd> ho zmaže. Text upravíš dvojklikom.</td></tr>
+    <tr><td>Pero <kbd>P</kbd>, Zvýrazňovač <kbd>H</kbd></td><td>Kreslenie voľnou rukou, priesvitné zvýraznenie textu.</td></tr>
+    <tr><td>Šípka <kbd>A</kbd>, Čiara <kbd>L</kbd></td><td>So <kbd>Shift</kbd> po 45°.</td></tr>
+    <tr><td>Obdĺžnik <kbd>R</kbd>, Elipsa <kbd>E</kbd></td><td>Obrys alebo s výplňou (voľba <b>výplň</b>); so <kbd>Shift</kbd> štvorec / kruh.</td></tr>
+    <tr><td>Text <kbd>T</kbd></td><td>Klikni a píš, <kbd>Enter</kbd> potvrdí (nový riadok <kbd>Shift</kbd>+<kbd>Enter</kbd>).</td></tr>
+    <tr><td>Krok <kbd>N</kbd></td><td>Očíslované krúžky 1, 2, 3… na postupy.</td></tr>
+    <tr><td>Rozmazať <kbd>B</kbd></td><td>Zakryje heslá, e-maily či čísla účtov (pixelizácia).</td></tr>
+    <tr><td>Orezať <kbd>C</kbd></td><td>Označ výrez a potvrď <b>Orezať</b> alebo <kbd>Enter</kbd>.</td></tr>
+  </tbody>
+</table>
+<p><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> späť a znova, <kbd>Ctrl</kbd>+koliesko priblíženie, <kbd>0</kbd> prispôsobí oknu.
+Hotový obrázok <b>skopíruješ</b> (<kbd>Ctrl</kbd>+<kbd>C</kbd> – vložíš ho napr. do e-mailu či chatu), <b>uložíš</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>, PNG alebo JPG)
+alebo <b>nahráš do Cloudu</b> (<kbd>Ctrl</kbd>+<kbd>U</kbd>) do zložky, ktorú vyberieš vpravo hore. Dole je lišta posledných snímok – každá si pamätá svoje úpravy.
+Obrázok môžeš na plátno aj vložiť (<kbd>Ctrl</kbd>+<kbd>V</kbd>) alebo pretiahnuť.</p>
+<p>V <b>Nastaveniach</b> zvolíš, či sa majú zachytávať iba screenshoty alebo každý obrázok skopírovaný do schránky, či sa plátno otvorí hneď
+(inak len upozornenie), či sa sleduje zložka Snímky obrazovky a či sa má každý screenshot rovno aj nahrať do vybranej zložky v Cloude.</p>
+<h3>Synchronizácia zložiek</h3>
+<p>V ponuke <b>Synchronizácia zložiek</b> (aj v menu webu vľavo) klikni na <b>Pridať zložku</b>, vyber zložku v počítači a cieľovú zložku v Cloude
+(alebo vytvor novú). Nové a zmenené súbory sa nahrajú samy – aplikácia zmeny v zložke sleduje priebežne. Pri každej zložke nastavíš:</p>
+<ul>
+  <li><b>Počkať pred nahratím</b> – posuvník <b>1 až 250 sekúnd</b> (predvolené <b>10 s</b>). Súbor, ktorý medzitým zmažeš, sa nenahrá; zmena počas čakania odpočet spustí znova.</li>
+  <li><b>Nahrať aj súbory, ktoré už v zložke sú</b> – inak sa nahrávajú len nové.</li>
+  <li><b>Vrátane podzložiek</b> – štruktúra sa v Cloude vytvorí rovnaká.</li>
+  <li><b>Po nahratí presunúť do Koša</b> – uvoľní miesto v počítači (súbor ostane v Koši Windows).</li>
+</ul>
+<p>Hore zapneš či vypneš synchronizáciu, voľbu <b>Iba na neobmedzenej sieti</b> (nenahráva cez merané pripojenie, napr. mobilný hotspot) a interval kontroly.
+Tlačidlá <b>Pozastaviť</b>, <b>Synchronizovať teraz</b>, <b>Znova nahrať chybné</b> a <b>Denník</b> pomôžu, keď sa niečo nedarí.
+Dočasné súbory (<code>~$…</code>, <code>.tmp</code>, <code>.crdownload</code>) a skryté súbory sa nenahrávajú.</p>
+<div class="note">Rovnako ako v telefóne je synchronizácia jednosmerná (počítač → Cloud). Zmenený súbor sa uloží ako nová verzia, zmazanie v počítači súbor v Cloude nezmaže.</div>
+<h3>Nahrávanie a upozornenia</h3>
+<p>Súbory a celé zložky nahráš cez <b>pravé tlačidlo → Odoslať do → Cloud</b>, cez <b>Nahrať súbory…</b> v lište alebo pretiahnutím do okna Cloudu.
+Prerušené nahrávanie pokračuje tam, kde skončilo. Upozornenia z Cloudu (zdieľanie, komentáre, nové prihlásenie) sa zobrazia pri hodinách – kliknutím ich otvoríš.</p>
+<h3>Viac účtov a zámok</h3>
+<p>V lište <b>Účty</b> pridáš ďalší účet aj na inom serveri a prepínaš medzi nimi. Prihlásenie je uložené šifrovane pre tvoj účet vo Windows.
+V nastaveniach môžeš zapnúť <b>zamykanie cez Windows Hello</b> (PIN, odtlačok, tvár) po niekoľkých minútach v pozadí.</p>
+
 <?= h2('vzhlad', 'bi-palette', 'Vzhľad a ovládanie') ?>
 <p>Klikni na svoj avatar vpravo hore → <b>Vzhľad a ovládanie</b> (alebo <b>Môj účet → Zobrazenie</b>). Zmeny sa prejavia hneď.</p>
 <?= fig('u-vzhlad', 'Okno Vzhľad a ovládanie: téma, farba, hustota, náhľady, animácie a nastavenia pre mobil.') ?>
