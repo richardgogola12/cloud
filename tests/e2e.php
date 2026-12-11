@@ -230,6 +230,8 @@ $r = $app->req('POST', 'app.php?action=login', ['json' => ['email' => 'admin@tes
 ok(empty($r['json']['ok']), 'zlé heslo v aplikácii sa odmietne');
 $r = $app->get('app.php?action=me', ['ajax' => true]);
 ok(!empty($r['json']['ok']), 'app: údaje o účte', $r['body']);
+$r = (new Client())->get('app.php?action=windows');
+ok($r['code'] === 302 && preg_match('#Location: https://github\.com/[^\s]+#', $r['headers']), 'odkaz na stiahnutie Windows aplikácie');
 $j = $app->api('folders');
 ok(!empty($j['ok']), 'app: zoznam zložiek (bez CSRF, s tokenom)', json_encode($j));
 $j = $app->api('mkdir', ['parent' => 0, 'name' => 'Camera']);

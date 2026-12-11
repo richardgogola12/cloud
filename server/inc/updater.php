@@ -28,22 +28,24 @@ function gh_http(string $url, ?string $saveTo = null): string {
     return $out;
 }
 
-/** @return array<int, array{version:string, tag:string, name:string, notes:string, date:string, zip:?string, apk:?string}> */
+/** @return array<int, array{version:string, tag:string, name:string, notes:string, date:string, zip:?string, apk:?string, exe:?string}> */
 function gh_releases(string $prefix): array {
+    static $cache = null; // jedna požiadavka na GitHub pre všetky druhy vydaní (server, Android, Windows)
     $repo = cfg('update_repo', 'richardgogola12/cloud');
-    $data = json_decode(gh_http("https://api.github.com/repos/$repo/releases?per_page=100"), true);
+    $data = $cache ??= json_decode(gh_http("https://api.github.com/repos/$repo/releases?per_page=100"), true);
     if (!is_array($data)) throw new RuntimeException('Neplatná odpoveď GitHubu.');
     $out = [];
     foreach ($data as $r) {
         if (!empty($r['draft']) || !empty($r['prerelease'])) continue;
         if (!preg_match('/^' . preg_quote($prefix, '/') . '(\d+\.\d+\.\d+)$/', (string)$r['tag_name'], $m)) continue;
-        $zip = $apk = null;
+        $zip = $apk = $exe = null;
         foreach ($r['assets'] ?? [] as $a) {
             if (str_ends_with($a['name'], '.zip')) $zip = $a['browser_download_url'];
             if (preg_match('/^cloud-android-\d+\.apk$/', $a['name'])) $apk = $a['browser_download_url'];
+            if (preg_match('/^cloud-windows-[\d.]+\.exe$/', $a['name'])) $exe = $a['browser_download_url'];
         }
         $out[] = ['version' => $m[1], 'tag' => $r['tag_name'], 'name' => (string)($r['name'] ?: $r['tag_name']), 'notes' => (string)($r['body'] ?? ''),
-                  'date' => substr((string)$r['published_at'], 0, 10), 'zip' => $zip, 'apk' => $apk];
+                  'date' => substr((string)$r['published_at'], 0, 10), 'zip' => $zip, 'apk' => $apk, 'exe' => $exe];
     }
     usort($out, fn($a, $b) => version_compare($b['version'], $a['version']));
     return $out;

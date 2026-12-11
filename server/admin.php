@@ -901,8 +901,8 @@ Netreba <code>mysqldump</code> ani spúšťanie programov – funguje aj na bež
 </div>
 
 <?php elseif ($tab === 'update'):
-  $relErr = null; $srv = []; $apk = [];
-  try { $srv = gh_releases('server-v'); $apk = gh_releases('android-v'); } catch (Throwable $ex) { $relErr = $ex->getMessage(); }
+  $relErr = null; $srv = []; $apk = []; $win = [];
+  try { $srv = gh_releases('server-v'); $apk = gh_releases('android-v'); $win = gh_releases('windows-v'); } catch (Throwable $ex) { $relErr = $ex->getMessage(); }
   $newer = array_values(array_filter($srv, fn($r) => version_compare($r['version'], APP_VERSION, '>')));
   $backups = glob(data_path('backups') . '/cloud-*.zip') ?: [];
   rsort($backups);
@@ -938,6 +938,15 @@ Netreba <code>mysqldump</code> ani spúšťanie programov – funguje aj na bež
       <div class="d-flex align-items-baseline gap-2 mb-2"><span class="text-body-secondary">Najnovšia</span><span class="fs-4 fw-bold"><?= e($apk[0]['version']) ?></span><span class="small text-body-secondary"><?= e($apk[0]['date']) ?></span></div>
       <a class="btn btn-outline-success rounded-pill" href="<?= e($apk[0]['apk'] ?? '#') ?>"><i class="bi bi-download me-1"></i>Stiahnuť APK</a>
       <p class="form-text mt-2 mb-0">Nainštalovaná aplikácia sa aktualizuje sama (Menu → Aktualizácia aplikácie).</p>
+    <?php else: ?>
+      <p class="small text-body-secondary mb-0"><?= $relErr ? 'Nedá sa overiť.' : 'Zatiaľ žiadne vydanie.' ?></p>
+    <?php endif; ?>
+    <hr class="my-4">
+    <h2 class="h6 fw-bold mb-3"><i class="bi bi-windows me-2 text-primary"></i>Windows aplikácia</h2>
+    <?php if ($win): ?>
+      <div class="d-flex align-items-baseline gap-2 mb-2"><span class="text-body-secondary">Najnovšia</span><span class="fs-4 fw-bold"><?= e($win[0]['version']) ?></span><span class="small text-body-secondary"><?= e($win[0]['date']) ?></span></div>
+      <a class="btn btn-outline-primary rounded-pill" href="<?= e($win[0]['exe'] ?? '#') ?>"><i class="bi bi-download me-1"></i>Stiahnuť pre Windows</a>
+      <p class="form-text mt-2 mb-0">Po spustení sa nainštaluje bez práv administrátora a ďalej sa aktualizuje sama.</p>
     <?php else: ?>
       <p class="small text-body-secondary mb-0"><?= $relErr ? 'Nedá sa overiť.' : 'Zatiaľ žiadne vydanie.' ?></p>
     <?php endif; ?>

@@ -534,6 +534,13 @@ $used = used_space($uid);
         <i class="bi bi-download ms-auto text-primary"></i>
       </div>
     </a>
+    <a class="card card-soft mb-4 text-decoration-none" href="app.php?action=windows" data-win-app>
+      <div class="card-body p-4 d-flex align-items-center gap-3">
+        <i class="bi bi-windows fs-2 text-primary"></i>
+        <div><div class="fw-semibold text-body">Windows aplikácia</div><div class="small text-body-secondary">Synchronizácia zložiek, nahrávanie cez „Odoslať do“ a screenshoty rovno na plátno</div></div>
+        <i class="bi bi-download ms-auto text-primary"></i>
+      </div>
+    </a>
     <?php endif; ?>
     <div class="card card-soft d-none" data-install>
       <div class="card-body p-4 d-flex align-items-center gap-3" role="button">

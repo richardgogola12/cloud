@@ -1,0 +1,43 @@
+[hidden]{display:none!important}
+:root{--bg:#f3f4f6;--panel:#fff;--line:#e2e4e8;--ink:#1d2026;--mute:#6b7280;--acc:#2563eb;--acc-ink:#fff;--hover:#eef0f3;--sel:#dbe6ff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#16181c;--panel:#1f2228;--line:#30343c;--ink:#e8eaee;--mute:#9aa1ad;--acc:#5b8cff;--acc-ink:#0b1020;--hover:#2a2e36;--sel:#26355a;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 "Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
+body{display:flex;flex-direction:column}
+.bar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.grp{display:flex;gap:2px;align-items:center}
+.grp.right{margin-left:auto;gap:6px}
+button{font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:8px;height:34px;min-width:34px;padding:0 8px;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+button:hover{background:var(--hover)}
+button:disabled{opacity:.4;cursor:default;background:transparent}
+button.on{background:var(--sel);border-color:var(--acc)}
+button.primary{background:var(--acc);color:var(--acc-ink)}
+button.primary:hover{filter:brightness(1.08)}
+button i{font-size:17px}
+select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;height:34px;padding:0 8px;max-width:220px}
+.sw input{width:34px;height:34px;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--panel);cursor:pointer}
+.swatches{display:flex;gap:3px;margin:0 6px}
+.swatches b{width:18px;height:18px;border-radius:50%;cursor:pointer;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line)}
+.swatches b.on{box-shadow:0 0 0 2px var(--acc)}
+.w{display:flex;align-items:center;gap:4px;color:var(--mute)}
+.w input{width:90px}
+.chk{display:flex;align-items:center;gap:4px;color:var(--mute);margin-left:6px}
+main{flex:1;position:relative;overflow:hidden;background-color:var(--bg);background-image:linear-gradient(45deg,rgba(128,128,128,.08) 25%,transparent 25%,transparent 75%,rgba(128,128,128,.08) 75%),linear-gradient(45deg,rgba(128,128,128,.08) 25%,transparent 25%,transparent 75%,rgba(128,128,128,.08) 75%);background-size:20px 20px;background-position:0 0,10px 10px}
+canvas{position:absolute;left:0;top:0;box-shadow:0 2px 16px rgba(0,0,0,.18);touch-action:none}
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--mute);padding:20px}
+.empty i{font-size:48px}
+.empty h2{margin:10px 0 4px;color:var(--ink);font-weight:600;font-size:20px}
+kbd{font:12px "Segoe UI",sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 5px;background:var(--panel);color:var(--ink)}
+.txt{position:absolute;background:rgba(255,255,255,.85);border:1px dashed var(--acc);outline:none;resize:none;overflow:hidden;padding:0;margin:0;font-family:"Segoe UI",sans-serif;line-height:1.2;min-width:40px;white-space:pre}
+.cropbar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 4px 16px rgba(0,0,0,.2)}
+.shots{display:flex;gap:8px;padding:6px 10px;background:var(--panel);border-top:1px solid var(--line);overflow-x:auto;min-height:0}
+.shots:empty{display:none}
+.shot{position:relative;flex:0 0 auto;width:96px;height:60px;border-radius:6px;border:2px solid transparent;overflow:hidden;cursor:pointer;background:var(--bg)}
+.shot img{width:100%;height:100%;object-fit:cover;display:block}
+.shot.on{border-color:var(--acc)}
+.shot .x{position:absolute;top:2px;right:2px;width:18px;height:18px;min-width:0;padding:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:11px;display:none}
+.shot:hover .x{display:flex}
+.shot .ok{position:absolute;left:3px;bottom:3px;color:#fff;background:#1f9d55;border-radius:50%;width:16px;height:16px;font-size:10px;display:flex;align-items:center;justify-content:center}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#111827;color:#fff;padding:8px 14px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.25);z-index:9;max-width:80%}
+.toast.err{background:#b42318}
+@media (max-width:1280px){.grp.right span{display:none}.w input{width:64px}.bar{gap:4px 8px}}

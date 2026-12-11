@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud – plátno</title>
+<link rel="stylesheet" href="bootstrap-icons.css">
+<link rel="stylesheet" href="canvas.css">
+</head>
+<body>
+<header class="bar">
+  <div class="grp tools" id="tools">
+    <button data-tool="select" title="Výber a posun (V)"><i class="bi bi-cursor"></i></button>
+    <button data-tool="pen" title="Pero (P)"><i class="bi bi-pencil"></i></button>
+    <button data-tool="marker" title="Zvýrazňovač (H)"><i class="bi bi-highlighter"></i></button>
+    <button data-tool="arrow" title="Šípka (A)"><i class="bi bi-arrow-up-right"></i></button>
+    <button data-tool="line" title="Čiara (L)"><i class="bi bi-slash-lg"></i></button>
+    <button data-tool="rect" title="Obdĺžnik (R)"><i class="bi bi-square"></i></button>
+    <button data-tool="ellipse" title="Elipsa (E)"><i class="bi bi-circle"></i></button>
+    <button data-tool="text" title="Text (T)"><i class="bi bi-fonts"></i></button>
+    <button data-tool="step" title="Očíslovaný krok (N)"><i class="bi bi-1-circle"></i></button>
+    <button data-tool="blur" title="Rozmazať citlivé údaje (B)"><i class="bi bi-grid-3x3"></i></button>
+    <button data-tool="crop" title="Orezať (C)"><i class="bi bi-crop"></i></button>
+  </div>
+  <div class="grp">
+    <label class="sw" title="Farba"><input type="color" id="color" value="#e5484d"></label>
+    <div class="swatches" id="swatches"></div>
+    <label class="w" title="Hrúbka"><i class="bi bi-border-width"></i><input type="range" id="width" min="1" max="24" value="4"></label>
+    <label class="chk" title="Vyplniť tvar"><input type="checkbox" id="fill"> výplň</label>
+  </div>
+  <div class="grp">
+    <button id="undo" title="Späť (Ctrl+Z)"><i class="bi bi-arrow-counterclockwise"></i></button>
+    <button id="redo" title="Znova (Ctrl+Y)"><i class="bi bi-arrow-clockwise"></i></button>
+    <button id="del" title="Zmazať vybraný (Delete)"><i class="bi bi-trash3"></i></button>
+    <button id="zoomfit" title="Prispôsobiť oknu (0)"><i class="bi bi-arrows-angle-contract"></i></button>
+  </div>
+  <div class="grp right">
+    <select id="folder" title="Zložka v Cloude"></select>
+    <button id="upload" class="primary" title="Nahrať do Cloudu (Ctrl+U)"><i class="bi bi-cloud-arrow-up"></i><span>Nahrať</span></button>
+    <button id="copy" title="Kopírovať do schránky (Ctrl+C)"><i class="bi bi-clipboard"></i><span>Kopírovať</span></button>
+    <button id="save" title="Uložiť ako… (Ctrl+S)"><i class="bi bi-download"></i></button>
+  </div>
+</header>
+<main id="stage">
+  <div id="empty" class="empty">
+    <i class="bi bi-camera"></i>
+    <h2>Zatiaľ žiadny screenshot</h2>
+    <p>Stlač <kbd>PrtScn</kbd> alebo <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> – snímka sa tu hneď otvorí.<br>Obrázok môžeš aj vložiť (<kbd>Ctrl</kbd>+<kbd>V</kbd>) alebo pretiahnuť sem.</p>
+  </div>
+  <canvas id="cv" hidden></canvas>
+  <textarea id="txt" class="txt" hidden spellcheck="false"></textarea>
+  <div id="cropbar" class="cropbar" hidden><button id="cropok" class="primary"><i class="bi bi-check-lg"></i> Orezať</button><button id="cropno">Zrušiť</button></div>
+</main>
+<footer class="shots" id="shots"></footer>
+<div id="toast" class="toast" hidden></div>
+<script src="canvas.js"></script>
+</body>
+</html>

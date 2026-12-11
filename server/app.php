@@ -1,6 +1,6 @@
 <?php
 /* ------------------------------------------------------------------
- *  API pre mobilnú aplikáciu (Android)
+ *  API pre aplikácie (Android, Windows)
  *  - login:  e-mail + heslo → prístupový token (hlavička X-Cloud-Token)
  *  - web:    prihlási WebView do webového rozhrania pomocou tokenu
  *  - me:     údaje o používateľovi a úložisku
@@ -16,6 +16,15 @@ try {
     switch ($action) {
     case 'info': { // overenie adresy servera v aplikácii (bez prihlásenia)
         json_out(['ok' => true, 'app' => 'cloud', 'name' => cfg('app_name', 'Cloud'), 'version' => APP_VERSION, 'https' => is_https()]);
+    }
+
+    case 'windows': { // odkaz na stiahnutie Windows aplikácie (najnovšie vydanie windows-vX.Y.Z)
+        require_once __DIR__ . '/inc/updater.php';
+        $repo = cfg('update_repo', 'richardgogola12/cloud');
+        $to = "https://github.com/$repo/releases";
+        try { foreach (gh_releases('windows-v') as $r) if ($r['exe']) { $to = $r['exe']; break; } } catch (Throwable $e) {}
+        header('Location: ' . $to);
+        exit;
     }
 
     case 'login': {
@@ -41,8 +50,8 @@ try {
         log_action((int)$u['id'], 'app_login', $device);
         notify((int)$u['id'], 'device', 'Prihlásenie v aplikácii', $device . ' · IP ' . client_ip(), 'profile.php#sessions');
         if (setting('notify_new_device', '1') === '1') {
-            send_mail($u['email'], 'Prihlásenie v aplikácii – ' . cfg('app_name'), 'Nové prihlásenie v mobilnej aplikácii',
-                '<p>Ahoj ' . e($u['name']) . ', do tvojho účtu sa práve prihlásila mobilná aplikácia.</p>'
+            send_mail($u['email'], 'Prihlásenie v aplikácii – ' . cfg('app_name'), 'Nové prihlásenie v aplikácii',
+                '<p>Ahoj ' . e($u['name']) . ', do tvojho účtu sa práve prihlásila aplikácia (Android alebo Windows).</p>'
                 . '<p><b>Zariadenie:</b> ' . e($device) . '<br><b>IP adresa:</b> ' . e(client_ip()) . '<br><b>Čas:</b> ' . date('d.m.Y H:i') . '</p>'
                 . '<p>Ak si to nebol(a) ty, zmeň si heslo – tým sa odhlásia všetky zariadenia aj aplikácie.</p>',
                 'Skontrolovať zariadenia', public_url() . '/profile.php#sessions');
