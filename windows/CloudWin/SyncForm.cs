@@ -95,7 +95,7 @@ public class SyncForm : Form
         }
         _list.EndUpdate();
         var acc = SyncEngine.SyncAccount();
-        _status.Text = (acc != null ? $"Účet: {acc.Email} · " : "") + (_engine.Status ?? "");
+        _status.Text = string.Join(" · ", new[] { acc != null ? "Účet: " + acc.Email : null, _engine.Status }.Where(x => !string.IsNullOrEmpty(x)));
         UpdateButtons();
     }
 

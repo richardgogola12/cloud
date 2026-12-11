@@ -4,7 +4,7 @@ namespace CloudWin;
 public class UploadForm : Form
 {
     private readonly List<(string path, string rel)> _items = new();
-    private readonly ComboBox _folder = new() { Width = 360, DropDownStyle = ComboBoxStyle.DropDownList, Font = Ui.Base };
+    private readonly ComboBox _folder = new() { Width = 330, DropDownStyle = ComboBoxStyle.DropDownList, Font = Ui.Base };
     private readonly ListBox _files = new() { Width = 440, Height = 150, Font = Ui.Base, HorizontalScrollbar = true };
     private readonly ProgressBar _bar = new() { Width = 440, Height = 16 };
     private readonly Label _state = Ui.Label("");
