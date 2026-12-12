@@ -453,6 +453,7 @@ kliknutím naň sa otvoria Verzie prvého z nich. Počet verzií na súbor (pred
 <p>Cloud si môžeš pripojiť ako bežný disk vo <b>Windows</b> (Tento počítač → Pripojiť sieťovú jednotku), na <b>Macu</b> (Finder → Pripojiť k serveru)
 alebo v správcovi súborov v mobile. Adresu nájdeš v Môj účet. Prihlasuješ sa e-mailom a <b>samostatným heslom pre sieťový disk</b>, ktoré si tam vytvoríš (pomenuj ho napr. „Notebook“ –
 heslo sa zobrazí iba raz, tak si ho skopíruj). Tvoje hlavné heslo sa tak v počítači nikde neukladá a každé heslo pre sieťový disk vieš zvlášť zrušiť. Súbory potom kopíruješ myšou ako na USB kľúč.</p>
+<p>S <b>aplikáciou pre Windows</b> to ide jedným klikom (Predvoľby → Cloud v Prieskumníkovi) – heslo si vytvorí sama, uvidíš ho tu ako „Windows · názov počítača“.</p>
 <h3>Viac účtov a prepínanie</h3>
 <?= fig('u-ucty', 'Menu účtu: prepnutie na iný účet, pridanie účtu, odhlásenie.') ?>
 <p>Kliknutím na avatar vpravo hore vidíš uložené účty. <b>Pridať účet</b> ťa prihlási do ďalšieho účtu bez odhlásenia z prvého;
@@ -473,11 +474,37 @@ Kliknutím na upozornenie sa presunieš na dané miesto.</p>
 </ul>
 <p>Do miesta sa počítajú aj staré verzie a súbory v koši. Súbory, ktoré ti niekto zdieľal, sa počítajú jemu.</p>
 
+<?= h2('stiahnut', 'bi-download', 'Aplikácie – stiahnutie a čo ktorá vie') ?>
+<p>Cloud funguje v prehliadači (web), v telefóne s Androidom a vo Windows. Všetky používajú ten istý účet a server – čo nahráš v jednom, hneď vidíš v ostatných.</p>
+<p><b>Stále aktuálne odkazy na stiahnutie</b> (vždy najnovšia verzia):</p>
+<ul>
+  <li>Android: <a href="https://github.com/<?= e(cfg('update_repo', 'richardgogola12/cloud')) ?>/releases/download/aplikacie/cloud-android.apk">cloud-android.apk</a></li>
+  <li>Windows: <a href="https://github.com/<?= e(cfg('update_repo', 'richardgogola12/cloud')) ?>/releases/download/aplikacie/cloud-windows.exe">cloud-windows.exe</a></li>
+  <li>Prehľad s verziami: <a href="https://github.com/<?= e(cfg('update_repo', 'richardgogola12/cloud')) ?>/releases/tag/aplikacie">github.com/<?= e(cfg('update_repo', 'richardgogola12/cloud')) ?>/releases/tag/aplikacie</a></li>
+</ul>
+<p>Rovnaké odkazy sú aj v <b>Môj účet</b>. Nainštalované aplikácie sa ďalej aktualizujú samy.</p>
+<table class="table table-sm">
+  <thead><tr><th style="width:34%">Funkcia</th><th>Web</th><th>Android</th><th>Windows</th></tr></thead>
+  <tbody>
+    <tr><td>Súbory, fotky, zdieľanie, koš, verzie, dokumenty a tabuľky</td><td>áno</td><td>áno (to isté rozhranie)</td><td>v prehliadači</td></tr>
+    <tr><td>Tlač a Uložiť ako PDF z dokumentov a tabuliek</td><td>áno</td><td>áno (systémová tlač)</td><td>v prehliadači</td></tr>
+    <tr><td>Hlasové písanie v dokumentoch</td><td>Chrome, Edge</td><td>áno (rozpoznávanie reči telefónu)</td><td>v prehliadači</td></tr>
+    <tr><td>Automatické zálohovanie zložiek s oneskorením 1–250 s</td><td>–</td><td>áno</td><td>áno</td></tr>
+    <tr><td>Nahrávanie z iných aplikácií</td><td>pretiahnutím</td><td>Zdieľať → Cloud</td><td>Odoslať do → Cloud</td></tr>
+    <tr><td>Upozornenia</td><td>zvonček</td><td>notifikácie</td><td>pri hodinách + panel</td></tr>
+    <tr><td>Screenshoty rovno na plátno, výrez skratkou</td><td>–</td><td>–</td><td>áno</td></tr>
+    <tr><td>Cloud ako disk v počítači</td><td>sieťový disk (ručne)</td><td>–</td><td>jedným klikom (G:)</td></tr>
+    <tr><td>Viac účtov</td><td>áno</td><td>áno</td><td>áno</td></tr>
+    <tr><td>Zámok aplikácie</td><td>–</td><td>odtlačok prsta</td><td>–</td></tr>
+  </tbody>
+</table>
+<p>Odhlásenie aplikácie vo webe (Môj účet → Prihlásené aplikácie) ju odpojí aj v zariadení – aplikácia ťa potom vyzve na nové prihlásenie.</p>
+
 <?= h2('aplikacia', 'bi-android2', 'Aplikácia pre Android') ?>
 <?= fig('m-fotky', 'Fotky v aplikácii.', 'phone') ?>
 <h3>Inštalácia a prihlásenie</h3>
 <ol class="steps">
-  <li>V <b>Môj účet</b> klikni na <b>Stiahnuť aplikáciu pre Android</b> a otvor stiahnutý súbor.</li>
+  <li>V <b>Môj účet</b> klikni na <b>Stiahnuť aplikáciu pre Android</b> (alebo v telefóne otvor <a href="https://github.com/<?= e(cfg('update_repo', 'richardgogola12/cloud')) ?>/releases/download/aplikacie/cloud-android.apk">tento odkaz</a>) a otvor stiahnutý súbor.</li>
   <li>Ak to telefón vyžaduje, povoľ inštaláciu z tohto zdroja.</li>
   <li>V aplikácii zadaj adresu servera (ak sa nevyplnila sama), e-mail a heslo.</li>
   <li>Ak máš zapnuté <b>dvojstupňové overenie</b>, aplikácia sa opýta na kód z overovacej aplikácie (alebo záložný kód).</li>
@@ -504,6 +531,13 @@ Nové fotky a súbory sa nahrajú hneď, ako vzniknú. Nastaviť môžeš:</p>
 Nahrávanie pokračuje aj po zatvorení aplikácie – priebeh vidíš v notifikácii.</p>
 <h3>Otváranie súborov</h3>
 <p>Fotky, videá a PDF sa otvoria priamo v aplikácii. Ostatné súbory (Word, Excel…) cez <b>Otvoriť v aplikácii…</b> v ponuke otvoríš v programe v telefóne.</p>
+<h3>Tlač, zdieľanie a hlasové písanie</h3>
+<ul>
+  <li><b>Tlač</b> v dokumentoch a tabuľkách otvorí systémovú tlač Androidu – vyberieš tlačiareň alebo <b>Uložiť ako PDF</b>.</li>
+  <li><b>Zdieľať</b> pri odkaze na súbor či zložku otvorí zdieľanie telefónu (WhatsApp, Messenger, e-mail…).</li>
+  <li><b>Hlasové písanie</b> v dokumentoch použije rozpoznávanie reči telefónu – po dohovorení sa text vloží na miesto kurzora („bodka“, „čiarka“, „nový riadok“ fungujú).</li>
+  <li><b>Vložiť</b> v editoroch vloží text zo schránky telefónu; video v náhľade sa dá pustiť na celú obrazovku.</li>
+</ul>
 <h3>Beh na pozadí</h3>
 <p>Aby synchronizácia a upozornenia fungovali spoľahlivo, v menu <b>Beh na pozadí</b> skontroluj odporúčané nastavenia (vypnutá optimalizácia batérie a pod.).
 Tip: v zozname otvorených aplikácií podrž kartu Cloud a ťukni na zámok.</p>
@@ -520,7 +554,7 @@ nahráva súbory cez <b>Odoslať do</b>, zobrazuje upozornenia a <b>zachytáva s
 otvára v tvojom prehliadači.</p>
 <h3>Inštalácia a prihlásenie</h3>
 <ol class="steps">
-  <li>V <b>Môj účet</b> klikni na <b>Windows aplikácia</b> a spusti stiahnutý súbor <code>cloud-windows.exe</code>.</li>
+  <li>V <b>Môj účet</b> klikni na <b>Windows aplikácia</b> (alebo stiahni <a href="https://github.com/<?= e(cfg('update_repo', 'richardgogola12/cloud')) ?>/releases/download/aplikacie/cloud-windows.exe">cloud-windows.exe</a>) a spusti stiahnutý súbor.</li>
   <li>Ak Windows SmartScreen zobrazí upozornenie, klikni na <b>Ďalšie informácie → Spustiť aj tak</b>.</li>
   <li>Aplikácia sa nainštaluje sama – <b>bez práv administrátora</b> – do ponuky Štart a spúšťa sa po prihlásení do Windows.</li>
   <li>Zadaj adresu servera, e-mail a heslo (pri dvojstupňovom overení aj kód). Server s vlastným certifikátom potvrdíš raz.</li>
@@ -549,6 +583,15 @@ V paneli je:</p>
 <p>Prepínačom pri zložke ju pozastavíš, cez <i class="bi bi-three-dots-vertical"></i> ju upravíš, otvoríš alebo prestaneš zálohovať. Nižšie je <b>Synchronizácia zapnutá</b>,
 <b>Iba na neobmedzenej sieti</b> (nenahráva cez merané pripojenie) a pravidelná kontrola. Dočasné a skryté súbory (<code>~$…</code>, <code>.tmp</code>, <code>.crdownload</code>) sa nenahrávajú.</p>
 <div class="note">Zálohovanie je jednosmerné (počítač → Cloud). Zmenený súbor sa uloží ako nová verzia, zmazanie v počítači súbor v Cloude nezmaže.</div>
+<h3>Cloud v Prieskumníkovi (jednotka G:)</h3>
+<p>V <b>Predvoľby → Cloud v Prieskumníkovi</b> vyber písmeno a klikni na <b>Pripojiť Cloud ako jednotku</b>. Celý Môj disk sa objaví v Prieskumníkovi ako <b>Cloud (G:)</b> –
+súbory otváraš, ukladáš a presúvaš priamo, napríklad aj z Wordu či Excelu, bez sťahovania. Heslo pre sieťový disk si aplikácia vytvorí sama, jednotku pripája pri každom štarte
+a odpojením heslo zruší. Rýchly prístup je aj v paneli pod ikonou <i class="bi bi-folder2-open"></i>.</p>
+<div class="note">Potrebné je, aby server bežal na <b>https</b> s platným certifikátom a vo Windows bežala služba <b>WebClient</b>. Windows pri sieťovom disku štandardne nedovolí súbory nad 50 MB –
+veľké súbory nahrávaj cez zálohovanie zložiek alebo Odoslať do. Bez internetu jednotka nefunguje (súbory sa nesťahujú do počítača).</div>
+<h3>Výrez obrazovky skratkou</h3>
+<p>Stlač <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> (alebo <b>Výrez</b> v paneli či <b>Nový výrez</b> na plátne). Obrazovka stmavne – myšou vyber oblasť a hneď sa otvorí na plátne.
+Klik bez ťahania vezme celú obrazovku, <kbd>Esc</kbd> zruší. Skratku zmeníš v <b>Predvoľby → Screenshoty</b> (aj na PrtScn alebo ju vypneš); ak ju používa iný program, aplikácia ťa upozorní.</p>
 <h3>Ďalšie predvoľby</h3>
 <ul>
   <li><b>Účet a úložisko</b> – využité miesto, viac účtov (aj na rôznych serveroch), <b>Zálohovať sem</b> určí účet pre zálohy zložiek, odhlásenie.</li>

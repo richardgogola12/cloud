@@ -185,7 +185,10 @@ odhlásenie zo všetkých zariadení, aktivita a zmazanie používateľa so vše
   </tbody>
 </table>
 <h3>Aplikácie – app.php</h3>
-<p><code>info</code> (overenie servera), <code>login</code> (vráti token; pri zapnutom dvojstupňovom overení bez kódu odpovie <b>HTTP 428</b> s <code>need_code</code> a aplikácia pošle prihlásenie znova s <code>code</code>), <code>web</code> (token → session pre WebView), <code>me</code>, <code>notifications</code>, <code>logout</code>, <code>windows</code> (presmerovanie na stiahnutie Windows aplikácie).
+<p><code>info</code> (overenie servera), <code>login</code> (vráti token; pri zapnutom dvojstupňovom overení bez kódu odpovie <b>HTTP 428</b> s <code>need_code</code> a aplikácia pošle prihlásenie znova s <code>code</code>), <code>web</code> (token → session pre WebView), <code>me</code>, <code>notifications</code>, <code>logout</code>,
+<code>dav_password</code> / <code>dav_revoke</code> (heslo pre sieťový disk pre zariadenie – jedno na meno zariadenia, nové nahradí staré; Windows ním pripája jednotku),
+<code>android</code> a <code>windows</code> (presmerovanie na stále aktuálny súbor vo vydaní <code>aplikacie</code>).
+Windows aplikácia posiela User-Agent <code>CloudWindows/&lt;verzia&gt;</code> a web nepoužíva (otvára ho v prehliadači).
 Aplikácia posiela token v hlavičke <code>X-Cloud-Token</code> a User-Agent <code>CloudAndroid/&lt;verzia&gt;</code>; WebView nastavuje cookie <code>cloud_app=1</code>
 (service worker požiadavky nemajú vlastný User-Agent) – podľa toho <code>is_android_app()</code> ukáže natívne položky menu.</p>
 <h3>WebDAV – dav.php</h3>
@@ -229,7 +232,11 @@ Podporuje PROPFIND, PROPPATCH, HEAD, GET (Range), PUT, MKCOL, MOVE, COPY, DELETE
     Dátum snímky číta <code>heic_exif()</code> (položka Exif z boxov meta/iinf/iloc, TIFF do <code>exif_read_data</code>). Náhľad robí server, ak Imagick HEIC naozaj otvorí (<code>heic_server()</code> to skúsi na <code>inc/heic-test.heic</code> a výsledok si pamätá 7 dní),
     inak prehliadač: <code>heic.js</code> + <code>heic-worker.js</code> (libheif-js 1.23 vo WebAssembly v <code>assets/vendor/libheif</code>, dekóduje vo Web Workeri) a pošle ho cez <code>thumb_put</code>
     (pri tom server doplní aj dátum snímky). Náhľad, úprava (uloží kópiu .jpg), „Stiahnuť ako JPG“ a zdieľaný odkaz používajú ten istý dekóder; Safari HEIC zobrazí sám.
-    Súbory vytvorené v stránke ukladá <code>cloudSaveBlob()</code> – v aplikácii cez <code>CloudAndroid.saveFile</code> do Stiahnutých (WebView odkazy <code>blob:</code> nevie).</li>
+    Súbory vytvorené v stránke ukladá <code>cloudSaveBlob()</code> – v aplikácii cez <code>CloudAndroid.saveFile</code> do Stiahnutých (WebView odkazy <code>blob:</code> nevie).
+    Čo WebView nevie, dopĺňa most <code>CloudAndroid</code> a pomocné funkcie v <code>common.js</code>: <code>cloudPrint(okno)</code> → <code>printHtml</code> (kópia stránky do systémovej tlače, aj Uložiť ako PDF),
+    <code>cloudShare()</code> → <code>share</code> (systémové zdieľanie), <code>cloudClipboardText()</code> → <code>clipboardText</code> (vloženie v editoroch),
+    hlasové písanie v dokumentoch → <code>voice</code> (rozpoznávanie reči telefónu, výsledok cez <code>window.cloudVoiceText</code> aj vo vnorenom iframe),
+    video na celú obrazovku cez <code>onShowCustomView</code>. Nová funkcia webu, ktorá používa API prehliadača, má mať takúto náhradu aj v aplikácii.</li>
   <li><b>Editor obrázkov</b>: <code>imgedit.js</code> (canvas) + knižnica tvarov <code>imgedit-shapes.js</code> (<code>window.IE_SHAPES</code>: každý tvar je funkcia
     <code>(w, h, p) → SVG cesta</code>, kreslí sa cez <code>Path2D</code> aj ako &lt;svg&gt; v ponuke; <code>p</code> = nastaviteľný parameter, <code>a</code> = predvolený pomer strán,
     <code>tb</code> = oblasť textu, <code>eo</code> = výplň evenodd, <code>line</code> = iba obrys). Stav <code>E.s</code> obsahuje aj <code>shapes</code> a <code>mask</code>;
@@ -267,6 +274,9 @@ Používa to isté API ako Android (<code>app.php</code> + <code>api.php</code> 
   <li><code>Core</code> – nastavenia v <code>%APPDATA%\Cloud\settings.json</code>, tokeny šifrované <b>DPAPI</b>; <code>Api</code> – nahrávanie po častiach s pokračovaním, <code>Trust</code> = pripnutie SHA-256 odtlačku certifikátu s vlastným podpisom.</li>
   <li><code>SyncEngine</code> – <code>FileSystemWatcher</code> + pravidelná kontrola; stav súborov v JSON; nahratie až po <code>Seen + oneskorenie</code>, zmena odpočet resetuje; 5 pokusov; meraná sieť cez <code>NetworkInformation</code>.</li>
   <li><code>ScreenshotWatcher</code> – <code>AddClipboardFormatListener</code> + hook klávesnice (PrtScn, Win+Shift+S) alebo vlastník schránky (Nástroj na vystrihovanie, ShareX…), sledovanie zložky Screenshots; <code>CanvasForm</code> – plátno.</li>
+  <li><code>Drive</code> – Cloud ako jednotka (napr. G:): heslo z <code>app.php?action=dav_password</code>, <code>net use X: https://server/dav.php /persistent:no</code> (pripája sa pri každom štarte, heslo v DPAPI),
+    názov „Cloud“ cez <code>MountPoints2\##host@SSL#DavWWWRoot#…\_LabelFromReg</code>; chyby <code>net use</code> (67 WebClient, 53/5 http…) preložené do zrozumiteľnej vety.</li>
+  <li><code>Snip</code> + <code>Hotkey</code> – výrez obrazovky: <code>RegisterHotKey</code> (predvolene Ctrl+Shift+X), snímka každého monitora a okno cez celý monitor na výber oblasti; výsledok ide na plátno.</li>
   <li><code>Updater</code> – vydania <code>windows-vX.Y.Z</code> so súborom <code>cloud-windows-X.Y.Z.exe</code>; výmena .exe po ukončení cez pomocný <code>.cmd</code>.</li>
   <li>Verzia: <code>MAJOR.MINOR</code> v <code>windows/version.properties</code> + číslo behu workflow <code>windows.yml</code>. Workflow otestuje rozhranie a plátno v Chromiu, zostaví .exe a spustí <code>Cloud.exe --selftest</code> proti serveru na Windows (prihlásenie, oneskorená synchronizácia, Kôš po nahratí, nahrávanie po častiach, aktivita, upozornenia, plátno, schránka, zložka Snímky obrazovky, panel a predvoľby); snímky okien ukladá do vetvy <code>win-screens</code>. Stiahnutie z webu: <code>app.php?action=windows</code>.</li>
 </ul>
@@ -290,6 +300,8 @@ Používa to isté API ako Android (<code>app.php</code> + <code>api.php</code> 
   <li><b>server.yml</b> – keď sa zmení <code>server/VERSION</code>, vytvorí vydanie <code>server-vX.Y.Z</code> s balíkom ZIP.</li>
   <li><b>android.yml</b> – zostaví podpísané APK a vydanie <code>android-vX.Y.Z</code>.</li>
   <li><b>windows.yml</b> – test plátna, zostavenie <code>Cloud.exe</code>, samotest proti serveru na Windows a vydanie <code>windows-vX.Y.Z</code>.</li>
+  <li><b>Stále aktuálne odkazy</b> – <code>tools/publish-downloads.sh</code> (volá ho android.yml aj windows.yml) nahrá nový súbor do vydania s pevnou značkou <code>aplikacie</code>
+    a prepíše jeho popis s aktuálnymi verziami: <code>releases/download/aplikacie/cloud-android.apk</code>, <code>…/cloud-windows.exe</code>, stránka <code>releases/tag/aplikacie</code>.</li>
 </ul>
 <h3>Ako vydať novú verziu</h3>
 <ol class="steps">
