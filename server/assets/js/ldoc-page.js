@@ -467,7 +467,7 @@
     'cols:*': (n) => { if (!GD.canEdit()) return; S.page.cols = +n; GD.markDirty(); GD.applyView(); if (+n > 1) GD.toast('Pri stĺpcoch sa dokument zobrazuje bez zlomov strán; v tlači a vo Worde budú strany aj stĺpce správne.'); },
     pagebreak: () => { if (!GD.canEdit()) return; GD.restore(); document.execCommand('insertHTML', false, '<hr class="page-break"><p><br></p>'); GD.markDirty(); layout(); },
     colbreak: () => { if (!GD.canEdit()) return; if ((S.page.cols || 1) < 2) return GD.toast('Zlom stĺpca funguje, keď má dokument viac stĺpcov (Formát → Stĺpce)'); GD.restore(); document.execCommand('insertHTML', false, '<hr class="col-break"><p><br></p>'); GD.markDirty(); },
-    print: () => { GD.restore(); setTimeout(() => window.print(), 0); },
+    print: () => { GD.restore(); setTimeout(() => (window.cloudPrint || (window.parent !== window && window.parent.cloudPrint) || (w => w.print()))(window), 0); },
   });
   function curPage() { const r = GD.range(); if (!r || !paged()) return 0; const ar = page.getBoundingClientRect(), sc = ar.width / page.offsetWidth, rc = r.getBoundingClientRect(); return Math.max(0, Math.min(pages - 1, Math.floor(((rc.top || ar.top) - ar.top) / sc / (dims().H + G)))); }
   GD.on('clean', (c) => {

@@ -399,7 +399,8 @@
   async function pasteValuesFromClipboard() {
     if (clip) return pasteSpecial('values');
     try {
-      const t = await navigator.clipboard.readText(); if (!t) return;
+      const rd = window.cloudClipboardText || (window.parent !== window && window.parent.cloudClipboardText) || (() => navigator.clipboard.readText());
+      const t = await rd(); if (!t) return;
       const rows = t.replace(/\r/g, '').replace(/\n$/, '').split('\n').map(l => l.split('\t'));
       const rg = range(), w = Math.max(...rows.map(r => r.length));
       const out = rows.map(r => Array.from({ length: w }, (_, i) => { const v = r[i] ?? ''; if (v === '') return null; const p = IO.parseLocal(v); return p ? { v: p.v, ct: p.ct } : { v, ct: { fa: 'General', t: 'g' } }; }));

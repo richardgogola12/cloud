@@ -1198,7 +1198,7 @@
     $('#shLinkBox').classList.toggle('d-none', !l);
     $('#shLinkNone').classList.toggle('d-none', !!l);
     $('#shDelete').classList.toggle('d-none', !l);
-    $('#shNative').classList.toggle('d-none', !l || !navigator.share);
+    $('#shNative').classList.toggle('d-none', !l || !window.cloudCanShare());
     $('#shSave span').textContent = l ? 'Uložiť nastavenia' : 'Vytvoriť odkaz';
     $('#shUrl').value = l ? l.url : '';
     $('#shExpires').value = l ? l.expires : '';
@@ -1232,7 +1232,7 @@
     r.ok ? (toast('Odkaz zrušený'), loadShare(), load(true)) : toast(r.error, 'danger');
   };
   $('#shCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#shUrl').value); toast('Skopírované', 'success'); } catch (e) { $('#shUrl').select(); document.execCommand('copy'); toast('Skopírované', 'success'); } };
-  $('#shNative').onclick = () => navigator.share({ title: shareIt.name, url: $('#shUrl').value }).catch(() => {});
+  $('#shNative').onclick = () => window.cloudShare(shareIt.name, $('#shUrl').value).catch(() => {});
 
   /* ---------------- štítky a farby ---------------- */
   async function loadTags() {

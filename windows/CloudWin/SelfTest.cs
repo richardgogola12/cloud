@@ -149,6 +149,18 @@ public static class SelfTest
         try { await new Api(server, new string('0', 64)).Me(); Ok(false, "neplatný token"); }
         catch (ApiException ex) { Ok(ex.Code == 401, "neplatný token → 401"); }
 
+        // ---- jednotka v Prieskumníkovi: heslo pre sieťový disk zo servera a overenie cez WebDAV ----
+        var dav = await api.DavPassword("Windows · selftest");
+        var davReq = new HttpRequestMessage(new HttpMethod("PROPFIND"), dav.Str("url") + "/");
+        davReq.Headers.Add("Depth", "0");
+        davReq.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(dav.Str("user") + ":" + dav.Str("password"))));
+        using (var dr = await Api.Http.SendAsync(davReq)) Ok((int)dr.StatusCode == 207, "sieťový disk prijme heslo, ktoré si vypýtala aplikácia (HTTP " + (int)dr.StatusCode + ")");
+        var conn = await Drive.Connect("Y");
+        Ok(true, "pripojenie jednotky Y: na CI (http, bez WebClient): " + (conn.ok ? "pripojené" : conn.msg));
+        Ok(Settings.S.DriveEnabled && Settings.S.DriveLetter == "Y" && Dpapi.Unprotect(Settings.S.DrivePwEnc).Length == 16, "nastavenia jednotky uložené (heslo šifrované)");
+        await Drive.Disconnect();
+        Ok(!Settings.S.DriveEnabled && Settings.S.DrivePwEnc == "", "odpojenie jednotky");
+
         Ok(Web.UiDir() is { } cd && File.Exists(Path.Combine(cd, "canvas.html")) && File.Exists(Path.Combine(cd, "app.html")) && File.Exists(Path.Combine(cd, "bootstrap-icons.woff2")), "súbory rozhrania rozbalené z .exe");
         try { Directory.Delete(local, true); } catch { }
     }
@@ -263,6 +275,23 @@ public static class SelfTest
                 try { File.Delete(file); } catch { }
                 s = await State(form);
                 Ok(s.Long("shots") >= 2, "plátno má " + s.Long("shots") + " snímky", fatal: false);
+                // výrez obrazovky (skratka / tlačidlo): vyberieme oblasť a výsledok musí mať jej veľkosť
+                var hk = new Hotkey();
+                hk.Apply("Ctrl+Shift+X");
+                Ok(hk.Error == null, "skratka Ctrl+Shift+X zaregistrovaná", fatal: false);
+                hk.Dispose();
+                byte[] snipPng = null;
+                Snip.Start(img => snipPng = img);
+                await Task.Delay(700);
+                Ok(Snip.TestSelect(new Rectangle(10, 10, 300, 200)), "výrez: prekrytie obrazovky zobrazené");
+                await Task.Delay(300);
+                if (snipPng == null) Ok(false, "výrez nevrátil obrázok");
+                else
+                {
+                    using var sb = new Bitmap(new MemoryStream(snipPng));
+                    Ok(sb.Width == 300 && sb.Height == 200 && !Snip.Active, $"výrez má vybranú veľkosť ({sb.Width}×{sb.Height})");
+                }
+
                 // nová snímka, kým je plátno skryté – po zobrazení musí byť naozaj nakreslená (kontrola pixelov)
                 form.Hide();
                 await Task.Delay(600);

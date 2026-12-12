@@ -389,6 +389,30 @@ window.Cloud = (function () {
   document.addEventListener('cloud-ui', (e) => { if (e.detail.key === 'bnav') document.body.classList.toggle('has-bnav', e.detail.value !== false); });
   window.CloudUI = CloudUI;
   /** Uloženie súboru vytvoreného v prehliadači (JPG z HEIC, upravená fotka, export z editorov). V aplikácii cez Android – odkazy blob: tam stiahnuť nejde. */
+  /* Tlač: Android WebView window.print() nevie – aplikácia vytlačí kópiu stránky cez systémovú tlač (aj „Uložiť ako PDF“). */
+  window.cloudPrint = function (w) {
+    w = w || window;
+    const A = window.CloudAndroid;
+    if (A && A.printHtml) {
+      const d = w.document, base = /^about:/.test(d.baseURI || '') ? location.href : d.baseURI;
+      A.printHtml(d.title || document.title || 'Cloud', '<!DOCTYPE html>' + d.documentElement.outerHTML, base);
+      return;
+    }
+    try { w.focus(); } catch (e) {}
+    w.print();
+  };
+  /* Zdieľanie odkazu: prehliadač (Web Share) alebo Android aplikácia (systémové zdieľanie). */
+  window.cloudCanShare = () => !!(navigator.share || (window.CloudAndroid && window.CloudAndroid.share));
+  window.cloudShare = function (title, url) {
+    if (window.CloudAndroid && window.CloudAndroid.share) { window.CloudAndroid.share(title || '', url); return Promise.resolve(); }
+    return navigator.share ? navigator.share({ title, url }) : Promise.reject(new Error('share'));
+  };
+  /* Text zo schránky: v Android aplikácii cez telefón (WebView čítanie schránky nedovolí). */
+  window.cloudClipboardText = async function () {
+    if (window.CloudAndroid && window.CloudAndroid.clipboardText) return window.CloudAndroid.clipboardText();
+    return navigator.clipboard.readText();
+  };
+
   window.cloudSaveBlob = async function (blob, name) {
     if (window.CloudAndroid && typeof CloudAndroid.saveFile === 'function') {
       const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });

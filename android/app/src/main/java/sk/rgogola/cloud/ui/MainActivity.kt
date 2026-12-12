@@ -156,6 +156,37 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun forgetFolderKey(id: String) { prefs.removeFolderKey(id) }
 
+        /* tlač (dokumenty, tabuľky): WebView window.print() nevie – vytlačíme kópiu stránky cez systémovú tlač (aj Uložiť ako PDF) */
+        @JavascriptInterface
+        fun printHtml(title: String, html: String, base: String) = runOnUiThread { printPage(title, html, base) }
+
+        /* zdieľanie odkazu cez systémové okno (Web Share API WebView nemá) */
+        @JavascriptInterface
+        fun share(title: String, url: String) = runOnUiThread {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
+            if (title.isNotBlank()) send.putExtra(Intent.EXTRA_SUBJECT, title)
+            try { startActivity(Intent.createChooser(send, title.ifBlank { "Zdieľať" })) } catch (_: Exception) {}
+        }
+
+        /* vloženie textu zo schránky v editoroch (WebView čítanie schránky nedovolí) */
+        @JavascriptInterface
+        fun clipboardText(): String = try {
+            val cm = getSystemService(android.content.ClipboardManager::class.java)
+            cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString() ?: ""
+        } catch (_: Exception) { "" }
+
+        /* hlasové písanie v dokumentoch – rozpoznávanie reči telefónu */
+        @JavascriptInterface
+        fun voice(lang: String) = runOnUiThread {
+            val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, lang.ifBlank { "sk-SK" })
+                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Hovor – text sa vloží do dokumentu")
+            try { voiceLauncher.launch(i) } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this@MainActivity, "Rozpoznávanie reči nie je v telefóne dostupné", Toast.LENGTH_LONG).show()
+            }
+        }
+
         /* súbor vytvorený v stránke (JPG z fotky HEIC, upravená fotka, export z editora) – WebView odkaz blob: stiahnuť nevie */
         @JavascriptInterface
         fun saveFile(name: String, mime: String, base64: String) {
@@ -200,6 +231,57 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val text = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return@registerForActivityResult
+        // výsledok do okna (aj vnoreného iframe), ktoré o hlasové písanie požiadalo
+        b.web.evaluateJavascript("(function(t){function go(w){try{if(w.cloudVoiceText){w.cloudVoiceText(t);w.cloudVoiceText=null;return true}}catch(e){}" +
+            "for(var i=0;i<w.frames.length;i++){if(go(w.frames[i]))return true}return false}go(window)})(" + org.json.JSONObject.quote(text) + ")", null)
+    }
+
+    private var printView: WebView? = null
+
+    private fun printPage(title: String, html: String, base: String) {
+        val pw = WebView(this)
+        pw.settings.javaScriptEnabled = false // kópia stránky – skripty editora sa nespúšťajú znova
+        pw.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                view.postDelayed({
+                    try {
+                        val name = title.ifBlank { "Cloud" }
+                        getSystemService(android.print.PrintManager::class.java)
+                            ?.print(name, view.createPrintDocumentAdapter(name), android.print.PrintAttributes.Builder().build())
+                    } catch (e: Exception) { Toast.makeText(this@MainActivity, "Tlač sa nepodarilo spustiť", Toast.LENGTH_SHORT).show() }
+                }, 400)
+            }
+        }
+        printView = pw
+        pw.loadDataWithBaseURL(base.ifBlank { prefs.server + "/" }, html, "text/html", "utf-8", null)
+    }
+
+    /* video na celú obrazovku (WebView to sám nevie) */
+    private var fullView: View? = null
+    private var fullCallback: WebChromeClient.CustomViewCallback? = null
+
+    private fun enterFullscreen(view: View, cb: WebChromeClient.CustomViewCallback) {
+        if (fullView != null) { cb.onCustomViewHidden(); return }
+        fullView = view; fullCallback = cb
+        view.setBackgroundColor(android.graphics.Color.BLACK)
+        (window.decorView as android.widget.FrameLayout).addView(view, android.widget.FrameLayout.LayoutParams(-1, -1))
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    private fun exitFullscreen(): Boolean {
+        val v = fullView ?: return false
+        (window.decorView as android.widget.FrameLayout).removeView(v)
+        fullView = null
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        fullCallback?.onCustomViewHidden(); fullCallback = null
+        return true
+    }
 
     /** Nahrávanie na pozadí: výber súborov / zložky v systéme, nahráva UploadService. */
     private val serverLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -247,6 +329,7 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (exitFullscreen()) return
                 // najprv zavrieť otvorené okno na stránke (náhľad fotky/videa, menu, dialóg)
                 if (!loaded) { if (b.web.canGoBack()) b.web.goBack() else moveTaskToBack(true); return }
                 b.web.evaluateJavascript("(function(){try{return window.cloudBack&&window.cloudBack()?1:0}catch(e){return 0}})()") { r ->
@@ -419,6 +502,9 @@ class MainActivity : AppCompatActivity() {
         }
         w.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) { b.progress.setProgressCompat(newProgress, true) }
+
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) = enterFullscreen(view, callback)
+            override fun onHideCustomView() { exitFullscreen() }
 
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean {
                 fileCallback?.onReceiveValue(null)

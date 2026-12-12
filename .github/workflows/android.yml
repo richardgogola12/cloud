@@ -90,6 +90,12 @@ jobs:
             dist/cloud-android-${{ steps.ver.outputs.code }}.apk
             dist/cloud-android.apk
 
+      - name: Stále aktuálny odkaz na stiahnutie (vydanie „aplikacie“)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ../tools/publish-downloads.sh ../dist/cloud-android.apk
+
       - name: Upratanie starých vydaní (ponechá 3 najnovšie z každého druhu)
         env:
           GH_TOKEN: ${{ github.token }}

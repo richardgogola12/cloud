@@ -15,6 +15,7 @@ public class TrayApp : ApplicationContext
     private readonly NotifyIcon _icon = new() { Icon = AppInfo.Icon, Text = "Cloud", Visible = true };
     private readonly SyncEngine _sync = new();
     private readonly ScreenshotWatcher _shots;
+    private readonly Hotkey _hotkey;
     private readonly System.Windows.Forms.Timer _poll = new() { Interval = 60_000 };
     private readonly System.Windows.Forms.Timer _push = new() { Interval = 250 };
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 1000 };
@@ -52,6 +53,9 @@ public class TrayApp : ApplicationContext
         _shots = new ScreenshotWatcher();
         _shots.Captured += (png, name) => _ui.BeginInvoke(() => OnShot(png, name));
         _shots.Apply();
+        _hotkey = new Hotkey();
+        _hotkey.Pressed += StartSnip;
+        _hotkey.Apply(Settings.S.SnipHotkey);
 
         _icon.MouseUp += (_, e) => { if (e.Button == MouseButtons.Left) _panel.Toggle(); };
         _icon.BalloonTipClicked += (_, _) => { var a = _balloonClick; _balloonClick = null; a?.Invoke(); };
@@ -85,6 +89,7 @@ public class TrayApp : ApplicationContext
         {
             if (!Settings.LoggedIn) ShowLogin();
             else HandleArgs(args, true);
+            _ = Drive.Reconnect().ContinueWith(_ => Changed());
             await Poll();
             await AutoUpdate();
         });
@@ -97,6 +102,7 @@ public class TrayApp : ApplicationContext
         var files = args.Where(a => !a.StartsWith("--")).ToList();
         if (args.Contains("--upload") || files.Count > 0) { AskUpload(files); return; }
         if (args.Contains("--canvas")) { ShowCanvas(); return; }
+        if (args.Contains("--snip")) { StartSnip(); return; }
         if (args.Contains("--updated")) Balloon("Cloud", "Aplikácia bola aktualizovaná na verziu " + AppInfo.Version + ".", ToolTipIcon.Info, () => _panel.ShowAtTray());
         if (startup && args.Contains("--minimized")) return;
         _panel.ShowAtTray();
@@ -152,6 +158,12 @@ public class TrayApp : ApplicationContext
                 delay = p.UploadDelay, subfolders = p.Subfolders, deleteAfter = p.DeleteAfter, enabled = p.Enabled,
                 done = stats[p.Id].Done, pending = stats[p.Id].Pending, errors = stats[p.Id].Errors, lastError = p.LastError,
             }),
+            drive = new
+            {
+                enabled = s.DriveEnabled, letter = s.DriveLetter, connected = Drive.Connected, busy = Drive.Busy, status = Drive.Status,
+                letters = Drive.FreeLetters(), mine = s.DriveAccount == "" || s.DriveAccount == s.Current,
+            },
+            snip = new { hotkey = s.SnipHotkey, error = _hotkey?.Error, options = Hotkey.Options },
             settings = new Dictionary<string, object>
             {
                 ["SyncEnabled"] = s.SyncEnabled, ["UnmeteredOnly"] = s.UnmeteredOnly, ["IntervalMin"] = s.IntervalMin, ["Autostart"] = s.Autostart,
@@ -290,6 +302,23 @@ public class TrayApp : ApplicationContext
                     Enqueue(m.GetProperty("files").EnumerateArray().Select(x => x.GetString()).ToList(), folder);
                     break;
                 }
+            case "snip": StartSnip(); break;
+            case "drive-connect":
+                {
+                    Changed();
+                    var r = await Drive.Connect(m.Str("letter"));
+                    form.Post(new { type = "toast", msg = r.ok ? $"Cloud je v Prieskumníkovi ako jednotka {Settings.S.DriveLetter}:" : r.msg });
+                    if (r.ok) Shell.Open(Settings.S.DriveLetter + ":\\");
+                    Changed();
+                    break;
+                }
+            case "drive-disconnect": Changed(); await Drive.Disconnect(); Changed(); break;
+            case "drive-open":
+                _panel.Hide();
+                if (Drive.Connected) Shell.Open(Settings.S.DriveLetter + ":\\");
+                else { await Drive.Reconnect(); if (Drive.Connected) Shell.Open(Settings.S.DriveLetter + ":\\"); else ShowPrefs("drive", false); }
+                Changed();
+                break;
             case "switch-account": Switch(m.Str("key")); break;
             case "add-account": ShowLogin(); break;
             case "logout": await Logout(m.Str("key")); break;
@@ -324,7 +353,13 @@ public class TrayApp : ApplicationContext
         Native.BringToFront(_login);
     }
 
-    private CanvasForm Canvas() => _canvas is { IsDisposed: false } ? _canvas : (_canvas = new CanvasForm(_shots));
+    private CanvasForm Canvas()
+    {
+        if (_canvas is { IsDisposed: false }) return _canvas;
+        _canvas = new CanvasForm(_shots);
+        _canvas.SnipRequested += StartSnip;
+        return _canvas;
+    }
     private void ShowCanvas() { _panel.Hide(); Canvas().ShowFront(); }
 
     private void OpenWeb(string link)
@@ -346,7 +381,7 @@ public class TrayApp : ApplicationContext
     private static readonly HashSet<string> Allowed = new()
     {
         "SyncEnabled", "UnmeteredOnly", "IntervalMin", "SyncOwner", "Autostart", "SendTo", "Notify", "AutoUpdate",
-        "ShotsEnabled", "ShotsMode", "ShotsOpen", "ShotsFolder", "ShotsAutoUpload", "ShotsUploadFolder",
+        "ShotsEnabled", "ShotsMode", "ShotsOpen", "ShotsFolder", "ShotsAutoUpload", "ShotsUploadFolder", "SnipHotkey",
     };
 
     private void SetSetting(string key, JsonElement v)
@@ -360,10 +395,17 @@ public class TrayApp : ApplicationContext
         else val = v.ToString();
         if (key == "IntervalMin") val = Math.Clamp((int)val, 1, 1440);
         if (key == "ShotsMode") val = Math.Clamp((int)val, 0, 1);
+        if (key == "SnipHotkey" && !Hotkey.Options.Contains((string)val)) return;
         prop.SetValue(Settings.S, val);
         Settings.Save();
         if (key is "Autostart" or "SendTo") Installer.Integrate();
         if (key.StartsWith("Shots")) _shots.Apply();
+        if (key == "SnipHotkey")
+        {
+            if (!Hotkey.Options.Contains((string)val)) return;
+            _hotkey.Apply((string)val);
+            if (_hotkey.Error != null) Toast($"Skratku {_hotkey.Error} už používa iný program – vyber inú.");
+        }
         if (key is "SyncEnabled" or "UnmeteredOnly" or "SyncOwner" or "IntervalMin") _sync.Kick();
         Changed();
     }
@@ -514,6 +556,7 @@ public class TrayApp : ApplicationContext
     {
         var a = Settings.S.Accounts.FirstOrDefault(x => x.Key == key) ?? Settings.Current;
         if (a == null) return;
+        if (Settings.S.DriveEnabled && Settings.S.DriveAccount == a.Key) await Drive.Disconnect();
         await new Api(a.Server, a.Token).Logout();
         Settings.RemoveAccount(a.Key);
         if (Settings.S.SyncOwner == a.Key) { Settings.S.SyncOwner = Settings.Current?.Key ?? ""; Settings.Save(); }
@@ -523,11 +566,34 @@ public class TrayApp : ApplicationContext
         if (!Settings.LoggedIn) ShowLogin(); else _ = Poll();
     }
 
+    // ---------- výrez obrazovky ----------
+    private bool _snipping;
+
+    private async void StartSnip()
+    {
+        if (_snipping) return;
+        _snipping = true;
+        try
+        {
+            _panel.Hide();
+            var canvasWasOpen = _canvas is { IsDisposed: false, Visible: true };
+            if (canvasWasOpen) _canvas.Hide();
+            await Task.Delay(250); // okná sa musia stihnúť skryť, inak by boli na snímke
+            Snip.Start(png =>
+            {
+                if (png != null) OnShot(png, "Výrez " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss"), forceOpen: true);
+                else if (canvasWasOpen && _canvas is { IsDisposed: false }) _canvas.ShowFront(); // zrušený výrez – plátno späť
+            });
+        }
+        catch (Exception ex) { Log.Error("Výrez: " + ex.Message); }
+        finally { _snipping = false; }
+    }
+
     // ---------- screenshoty ----------
-    private void OnShot(byte[] png, string name)
+    private void OnShot(byte[] png, string name, bool forceOpen = false)
     {
         var c = Canvas();
-        if (Settings.S.ShotsOpen) { _panel.Hide(); c.ShowFront(); } // najprv zobraziť, potom vložiť – stránka hneď prekreslí
+        if (Settings.S.ShotsOpen || forceOpen) { _panel.Hide(); c.ShowFront(); } // najprv zobraziť, potom vložiť – stránka hneď prekreslí
         c.AddImage(png, name);
         if (Settings.S.ShotsAutoUpload && Api.ForCurrent() is { } api)
         {
@@ -543,7 +609,7 @@ public class TrayApp : ApplicationContext
                 catch (Exception ex) { Log.Error("Screenshot sa nepodarilo nahrať: " + ex.Message); }
             });
         }
-        if (Settings.S.ShotsOpen) c.ShowFront(newest: true);
+        if (Settings.S.ShotsOpen || forceOpen) c.ShowFront(newest: true);
         else Balloon("Screenshot zachytený", "Klikni sem a uprav ho na plátne.", ToolTipIcon.Info, () => c.ShowFront(newest: true));
     }
 
@@ -633,6 +699,7 @@ public class TrayApp : ApplicationContext
         _poll.Stop(); _tick.Stop();
         _sync.Stop();
         _shots.Dispose();
+        _hotkey.Dispose();
         foreach (var f in new Form[] { _panel, _prefs, _login, _canvas })
         {
             if (f == null || f.IsDisposed) continue;

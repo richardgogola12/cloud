@@ -144,6 +144,17 @@ public class AppSettings
     public bool ShotsAutoUpload { get; set; }
     public int ShotsUploadFolder { get; set; }
 
+    // výrez obrazovky klávesovou skratkou
+    public string SnipHotkey { get; set; } = "Ctrl+Shift+X";
+
+    // Cloud ako jednotka v Prieskumníkovi (WebDAV)
+    public bool DriveEnabled { get; set; }
+    public string DriveLetter { get; set; } = "";
+    public string DriveUrl { get; set; } = "";
+    public string DriveUser { get; set; } = "";
+    public string DrivePwEnc { get; set; } = "";
+    public string DriveAccount { get; set; } = "";
+
     // aktualizácie
     public bool AutoUpdate { get; set; } = true;
     public long LastUpdateCheck { get; set; }

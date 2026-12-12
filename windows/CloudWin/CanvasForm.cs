@@ -62,6 +62,8 @@ public class CanvasForm : Form
     private readonly List<(string data, string name)> _pending = new();
     private bool _ready;
     public bool AllowClose { get; set; }
+    /// <summary>tlačidlo „Nový výrez“ na plátne</summary>
+    public event Action SnipRequested;
     /// <summary>pre samotest – posledný výsledok z plátna</summary>
     public event Action<JsonElement> PageMessage;
 
@@ -160,6 +162,9 @@ public class CanvasForm : Form
                     foreach (var (d, n) in _pending) Send(new { type = "image", data = d, name = n });
                     _pending.Clear();
                     await SendFolders();
+                    break;
+                case "snip":
+                    SnipRequested?.Invoke();
                     break;
                 case "folder":
                     Settings.S.ShotsUploadFolder = (int)m.Long("folder");

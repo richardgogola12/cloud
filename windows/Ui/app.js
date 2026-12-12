@@ -124,7 +124,7 @@
     app.innerHTML = '<div class="panel">'
       + '<div class="ph"><div class="logo"><img src="logo.png" alt="">Cloud</div>'
       + '<button class="ibtn" id="pWeb" title="Otvoriť Cloud v prehliadači"><i class="bi bi-box-arrow-up-right"></i></button>'
-      + '<button class="ibtn" id="pFolder" title="Otvoriť zálohované zložky"><i class="bi bi-folder2-open"></i></button>'
+      + '<button class="ibtn" id="pFolder" title="Cloud v Prieskumníkovi a zálohované zložky"><i class="bi bi-folder2-open"></i></button>'
       + '<button class="ibtn" id="pMenu" title="Nastavenia"><i class="bi bi-gear"></i></button></div>'
       + '<div class="status ' + st.cls + '" id="pStatus" role="button"><div class="si"><i class="bi ' + st.icon + '"></i></div><div class="st"><div class="t1 trunc">' + esc(st.t1) + '</div>'
       + '<div class="t2 trunc">' + esc(st.t2 || '') + '</div>' + (st.pct != null ? '<div class="bar"><i style="width:' + st.pct + '%"></i></div>' : '') + '</div>'
@@ -132,7 +132,7 @@
       + '<div class="tabs"><button class="tab ' + (ui.tab === 'activity' ? 'on' : '') + '" data-tab="activity">Aktivita</button>'
       + '<button class="tab ' + (ui.tab === 'notif' ? 'on' : '') + '" data-tab="notif">Upozornenia' + (n ? '<span class="badge">' + n + '</span>' : '') + '</button></div>'
       + '<div class="list" id="pList">' + (ui.tab === 'activity' ? activityHtml() : notifHtml()) + '</div>'
-      + '<div class="quick"><button id="qCanvas"><i class="bi bi-camera"></i>Plátno</button><button id="qUpload"><i class="bi bi-cloud-arrow-up"></i>Nahrať súbory</button><button id="qAdd"><i class="bi bi-folder-plus"></i>Pridať zložku</button></div>'
+      + '<div class="quick"><button id="qSnip" title="' + esc(S.snip && S.snip.hotkey ? 'Skratka ' + S.snip.hotkey : '') + '"><i class="bi bi-bounding-box"></i>Výrez</button><button id="qCanvas"><i class="bi bi-camera"></i>Plátno</button><button id="qUpload"><i class="bi bi-cloud-arrow-up"></i>Nahrať</button><button id="qAdd"><i class="bi bi-folder-plus"></i>Zálohovať</button></div>'
       + (S.account ? '<div class="acc" id="pAcc">' + avatar(S.account) + '<div class="tx"><div class="trunc">' + esc(S.account.name || S.account.email) + '</div>'
         + '<div class="q trunc">' + (q && q.quota ? 'Využité ' + esc(q.used_h) + ' z ' + esc(q.quota_h) : q ? 'Využité ' + esc(q.used_h) : esc(S.account.email)) + '</div>'
         + (q && q.quota ? '<div class="qbar ' + (q.used / q.quota > 0.9 ? 'hi' : '') + '"><i style="width:' + Math.min(100, q.used / q.quota * 100).toFixed(1) + '%"></i></div>' : '') + '</div>'
@@ -141,10 +141,13 @@
       + '</div>';
     $('#pWeb').onclick = () => send('open-web');
     $('#pFolder').onclick = (e) => {
-      const pairs = S.pairs || [];
-      if (pairs.length === 1) return send('open-local', { path: pairs[0].local });
-      if (!pairs.length) return send('prefs', { section: 'pc' });
-      menu(e.currentTarget, [{ label: 'Zálohované zložky' }].concat(pairs.map((p) => ({ icon: 'bi-folder', text: p.local, run: () => send('open-local', { path: p.local }) }))));
+      const pairs = S.pairs || [], d = S.drive || {};
+      const items = [];
+      if (d.enabled) items.push({ icon: 'bi-hdd-network', text: 'Cloud (' + d.letter + ':)', run: () => send('drive-open') });
+      else items.push({ icon: 'bi-hdd-network', text: 'Zobraziť Cloud v Prieskumníkovi…', run: () => send('prefs', { section: 'drive' }) });
+      if (pairs.length) items.push('-', { label: 'Zálohované zložky' });
+      pairs.forEach((p) => items.push({ icon: 'bi-folder', text: p.local, run: () => send('open-local', { path: p.local }) }));
+      menu(e.currentTarget, items);
     };
     $('#pMenu').onclick = (e) => menu(e.currentTarget, [
       { icon: 'bi-sliders', text: 'Predvoľby', run: () => send('prefs') },
@@ -162,6 +165,7 @@
     if ($('#pPause')) $('#pPause').onclick = () => send('set', { key: 'SyncEnabled', value: !S.sync.enabled });
     $$('.tab').forEach((b) => (b.onclick = () => { ui.tab = b.dataset.tab; renderPanel(); if (ui.tab === 'notif') send('notif-read'); }));
     $('#qCanvas').onclick = () => send('open-canvas');
+    $('#qSnip').onclick = () => send('snip');
     $('#qUpload').onclick = () => send('pick-files');
     $('#qAdd').onclick = () => send('prefs', { section: 'pc', add: true });
     if ($('#pAcc')) $('#pAcc').onclick = (e) => menu(e.currentTarget, [{ label: 'Účty' }]
@@ -238,7 +242,7 @@
   // ======================================================================
   // PREDVOĽBY
   // ======================================================================
-  const SECTIONS = [['pc', 'bi-laptop', 'Môj počítač'], ['account', 'bi-person-circle', 'Účet a úložisko'], ['shots', 'bi-camera', 'Screenshoty'], ['general', 'bi-gear', 'Všeobecné'], ['log', 'bi-journal-text', 'Denník']];
+  const SECTIONS = [['pc', 'bi-laptop', 'Môj počítač'], ['drive', 'bi-hdd-network', 'Cloud v Prieskumníkovi'], ['account', 'bi-person-circle', 'Účet a úložisko'], ['shots', 'bi-camera', 'Screenshoty'], ['general', 'bi-gear', 'Všeobecné'], ['log', 'bi-journal-text', 'Denník']];
 
   function renderPrefs() {
     if (!S) return;
@@ -281,6 +285,28 @@
             + '<button class="btn text danger" data-logout="' + esc(x.key) + '">Odhlásiť</button></div>').join('') + '</div>'
           + '<button class="btn fill" id="addAcc"><i class="bi bi-person-plus"></i>Pridať účet</button>';
       }
+      case 'drive': {
+        const d = S.drive || {};
+        const st = d.busy ? '<span class="chip busy"><i class="bi bi-arrow-repeat spin"></i>Pripájam…</span>'
+          : d.connected ? '<span class="chip ok"><i class="bi bi-check2"></i>Pripojené ako ' + esc(d.letter) + ':</span>'
+          : d.enabled ? '<span class="chip err"><i class="bi bi-exclamation-circle"></i>Nepripojené</span>' : '';
+        return '<h1>Cloud v Prieskumníkovi</h1><p class="lead">Celý Môj disk ako jednotka v počítači (napr. <b>G:</b>) – súbory otváraš, ukladáš a presúvaš priamo v Prieskumníkovi, Worde či Exceli, bez sťahovania.</p>'
+          + '<div class="card pad"><div class="row" style="align-items:flex-start;gap:16px"><div class="fi" style="width:48px;height:48px;border-radius:14px;background:var(--acc-soft);color:var(--on-soft);font-size:24px"><i class="bi bi-hdd-network"></i></div>'
+          + '<div style="flex:1;min-width:0"><div style="font-weight:500">' + (d.enabled ? 'Cloud (' + esc(d.letter) + ':)' : 'Jednotka nie je pripojená') + '</div><div class="chips">' + st + '</div>'
+          + (d.status ? '<div class="err-msg" style="margin-top:8px">' + esc(d.status) + '</div>' : '')
+          + (d.enabled && !d.mine ? '<div class="mute small" style="margin-top:6px">Jednotka patrí inému účtu – odpoj ju a pripoj znova.</div>' : '') + '</div></div>'
+          + '<div class="row" style="margin-top:16px;flex-wrap:wrap">'
+          + (d.enabled
+            ? '<button class="btn fill" id="drOpen"' + (d.busy ? ' disabled' : '') + '><i class="bi bi-folder2-open"></i>Otvoriť ' + esc(d.letter) + ':</button><button class="btn outline" id="drRe"' + (d.busy ? ' disabled' : '') + '><i class="bi bi-arrow-repeat"></i>Pripojiť znova</button><button class="btn text danger" id="drOff"' + (d.busy ? ' disabled' : '') + '>Odpojiť</button>'
+            : '<label class="row" style="gap:8px"><span class="mute">Písmeno</span><select class="inp" id="drLetter" style="width:90px">' + (d.letters || []).map((l) => '<option' + (l === 'G' ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label><button class="btn fill" id="drOn"' + (d.busy ? ' disabled' : '') + '><i class="bi bi-plug"></i>Pripojiť Cloud ako jednotku</button>')
+          + '</div></div>'
+          + '<div class="card pad"><h3 style="margin-top:0">Dobré vedieť</h3><ul class="mute" style="margin:0;padding-left:18px;line-height:1.7">'
+          + '<li>Heslo pre sieťový disk si aplikácia vytvorí sama (nájdeš ho vo webe v Môj účet → Sieťový disk ako „' + esc('Windows · počítač') + '“). Odpojením sa zruší.</li>'
+          + '<li>Server musí byť na <b>https</b> s platným certifikátom – Windows cez http heslo neposiela.</li>'
+          + '<li>Windows pri sieťovom disku štandardne nedovolí súbory väčšie ako 50 MB – veľké súbory nahrávaj cez zálohovanie zložiek alebo Odoslať do.</li>'
+          + '<li>Pripojenie zabezpečuje služba Windows <b>WebClient</b>. Ak pripojenie hlási, že služba nebeží, spusti ju v Službách (nastav Automaticky).</li>'
+          + '<li>Súbory sa nesťahujú do počítača – bez internetu jednotka nefunguje. Na prácu offline použi zálohovanie zložiek.</li></ul></div>';
+      }
       case 'shots':
         return '<h1>Screenshoty</h1><p class="lead">Po stlačení <b>PrtScn</b>, <b>Win+Shift+S</b> alebo v Nástroji na vystrihovanie sa snímka otvorí na plátne – označíš, orežeš, rozmažeš a pošleš ďalej.</p>'
           + '<div class="card">' + sw('ShotsEnabled', 'Zachytávať screenshoty', 'Otvorí ich na plátne Cloudu', s.ShotsEnabled)
@@ -290,7 +316,9 @@
           + sw('ShotsFolder', 'Sledovať zložku Snímky obrazovky', 'Win+PrtScn ukladá snímky do Obrázky\\Snímky obrazovky', s.ShotsFolder, !s.ShotsEnabled)
           + sw('ShotsAutoUpload', 'Každý screenshot hneď nahrať do Cloudu', 'Pôvodná snímka sa uloží do zvolenej zložky', s.ShotsAutoUpload, !s.ShotsEnabled)
           + '<label class="sw"><div class="tx">Zložka pre screenshoty<small>Sem nahrá aj tlačidlo Nahrať na plátne</small></div><select class="inp" style="width:260px" data-key="ShotsUploadFolder"' + (s.ShotsEnabled ? '' : ' disabled') + '>' + folderOptions(s.ShotsUploadFolder) + '</select></label></div>'
-          + '<button class="btn tonal" id="openCanvas"><i class="bi bi-camera"></i>Otvoriť plátno</button>';
+          + '<div class="card">' + '<label class="sw"><div class="tx">Skratka pre výrez obrazovky<small>' + (S.snip && S.snip.error ? '<span style="color:var(--err)">Skratku ' + esc(S.snip.error) + ' používa iný program – vyber inú</span>' : 'Vyberieš oblasť myšou a otvorí sa rovno na plátne') + '</small></div><select class="inp" style="width:180px" data-key="SnipHotkey">'
+          + ((S.snip && S.snip.options) || []).map((o) => '<option value="' + esc(o) + '"' + ((S.snip.hotkey || '') === o ? ' selected' : '') + '>' + (o ? esc(o) : 'Vypnutá') + '</option>').join('') + '</select></label></div>'
+          + '<div class="row"><button class="btn tonal" id="openCanvas"><i class="bi bi-camera"></i>Otvoriť plátno</button><button class="btn outline" id="doSnip"><i class="bi bi-bounding-box"></i>Výrez teraz</button></div>';
       case 'general':
         return '<h1>Všeobecné</h1><p class="lead">Cloud beží v lište pri hodinách. Kliknutím naň otvoríš tento panel s aktivitou.</p>'
           + '<div class="card">' + sw('Autostart', 'Spúšťať Cloud po prihlásení do Windows', '', s.Autostart)
@@ -329,7 +357,7 @@
 
   function bindSection() {
     $$('[data-key]', app).forEach((el) => (el.onchange = () => {
-      const v = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? Number(el.value) : el.value;
+      const v = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' && el.dataset.key !== 'SnipHotkey' ? Number(el.value) : el.value;
       S.settings[el.dataset.key] = v; send('set', { key: el.dataset.key, value: v });
       if (el.dataset.key === 'ShotsEnabled') renderPrefs();
     }));
@@ -340,6 +368,11 @@
     on('openWeb', () => send('open-web'));
     on('openStorage', () => send('open-web', { link: 'index.php#storage' }));
     on('openCanvas', () => send('open-canvas'));
+    on('doSnip', () => send('snip'));
+    on('drOn', () => { send('drive-connect', { letter: $('#drLetter').value }); S.drive.busy = true; renderPrefs(); });
+    on('drRe', () => { send('drive-connect', { letter: S.drive.letter }); S.drive.busy = true; renderPrefs(); });
+    on('drOff', () => confirmBox('Odpojiť jednotku?', 'Cloud zmizne z Prieskumníka. Súbory v Cloude ostanú.', 'Odpojiť', () => send('drive-disconnect')));
+    on('drOpen', () => send('drive-open'));
     on('chkUpd', () => { send('check-update'); toast('Kontrolujem…'); });
     on('instUpd', () => send('install-update'));
     on('dataDir', () => send('open-data'));

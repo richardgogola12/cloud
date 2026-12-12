@@ -396,6 +396,7 @@
     else if (e.ctrlKey && k === 'y') { e.preventDefault(); redo(); }
     else if (e.ctrlKey && k === 'c') { e.preventDefault(); doCopy(); }
     else if (e.ctrlKey && k === 's') { e.preventDefault(); doSave(); }
+    else if (e.ctrlKey && k === 'n') { e.preventDefault(); if (host) post({ type: 'snip' }); }
     else if (e.ctrlKey && k === 'u') { e.preventDefault(); if (!$('upload').disabled) doUpload(); }
     else if (e.ctrlKey && (k === '+' || k === '=')) { e.preventDefault(); zoomAt(1.2, stage.clientWidth / 2, stage.clientHeight / 2); }
     else if (e.ctrlKey && k === '-') { e.preventDefault(); zoomAt(1 / 1.2, stage.clientWidth / 2, stage.clientHeight / 2); }

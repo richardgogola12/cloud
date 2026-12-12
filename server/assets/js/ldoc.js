@@ -569,7 +569,7 @@
   async function pasteFrom(plain) {
     if (!canEdit()) return;
     try {
-      if (!plain && navigator.clipboard.read) {
+      if (!plain && navigator.clipboard.read && !window.CloudAndroid) {
         const items = await navigator.clipboard.read();
         for (const it of items) {
           const img = it.types.find(t => /^image\//.test(t));
@@ -577,7 +577,8 @@
           if (it.types.includes('text/html')) { const h = await (await it.getType('text/html')).text(); restore(); document.execCommand('insertHTML', false, sanitize(h)); markDirty(); return; }
         }
       }
-      const t = await navigator.clipboard.readText(); restore(); document.execCommand('insertText', false, t); markDirty();
+      const rd = window.cloudClipboardText || (window.parent !== window && window.parent.cloudClipboardText) || (() => navigator.clipboard.readText());
+      const t = await rd(); restore(); document.execCommand('insertText', false, t); markDirty();
     } catch (e) { toast('Prehliadač nedovolil čítať schránku – použi Ctrl+V' + (plain ? ' (alebo Ctrl+Shift+V)' : ''), 'err'); }
   }
   function sanitize(h) {
@@ -701,7 +702,7 @@
   /* ---------- akcie ---------- */
   const ACT = GD.act;
   Object.assign(ACT, {
-    close, save: () => save(false), print: () => window.print(),
+    close, save: () => save(false), print: () => (window.cloudPrint || (window.parent !== window && window.parent.cloudPrint) || (w => w.print()))(window),
     undo: () => cmd('undo'), redo: () => cmd('redo'),
     cut: () => { restore(); document.execCommand('cut') || toast('Použi Ctrl+X'); markDirty(); }, copytext: () => { restore(); document.execCommand('copy') || toast('Použi Ctrl+C'); },
     paste: () => pasteFrom(false), pasteplain: () => pasteFrom(true), delete: () => cmd('delete'),

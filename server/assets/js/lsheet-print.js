@@ -273,7 +273,7 @@
     let f = document.getElementById('spPrintFrame'); if (f) f.remove();
     f = document.createElement('iframe'); f.id = 'spPrintFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0'; f.title = 'tlač';
     document.body.appendChild(f);
-    f.onload = () => { setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { UI().toast('Tlač sa nepodarilo spustiť', 'err'); } }, 250); };
+    f.onload = () => { setTimeout(() => { try { (window.cloudPrint || (window.parent !== window && window.parent.cloudPrint) || (w => w.print()))(f.contentWindow); } catch (e) { UI().toast('Tlač sa nepodarilo spustiť', 'err'); } }, 250); };
     f.srcdoc = html;
   }
   window.CloudSheetPrint = {

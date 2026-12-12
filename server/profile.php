@@ -253,7 +253,7 @@ $used = used_space($uid);
         showCodes(r.codes);
       });
       $('tfaCopy').addEventListener('click', () => { navigator.clipboard?.writeText($('tfaCodesList').textContent); Cloud.toast('Skopírované', 'success'); });
-      $('tfaDl').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['Záložné kódy – ' + document.title + '\n\n' + $('tfaCodesList').textContent + '\n'], { type: 'text/plain' })); a.download = 'zalozne-kody.txt'; a.click(); });
+      $('tfaDl').addEventListener('click', () => window.cloudSaveBlob(new Blob(['Záložné kódy – ' + document.title + '\n\n' + $('tfaCodesList').textContent + '\n'], { type: 'text/plain' }), 'zalozne-kody.txt'));
     })();
     </script>
     <div class="card card-soft mb-4">
@@ -473,6 +473,7 @@ $used = used_space($uid);
       <div class="card-body p-4">
         <h2 class="h6 fw-bold mb-1"><i class="bi bi-hdd-network me-2"></i>Sieťový disk (WebDAV)</h2>
         <p class="small text-body-secondary">Pripoj si Môj disk ako písmeno disku vo Windows, vo Finderi na Macu alebo v správcovi súborov v mobile – súbory potom len presúvaš myšou.</p>
+        <p class="small text-body-secondary"><i class="bi bi-windows me-1"></i>S <a href="app.php?action=windows">Windows aplikáciou</a> to ide jedným klikom: Predvoľby → Cloud v Prieskumníkovi (heslo si vytvorí sama).</p>
         <label class="form-label small text-body-secondary mb-1">Adresa</label>
         <div class="input-group mb-2"><input class="form-control" id="davUrl" value="<?= e($davUrl) ?>" readonly><button class="btn btn-outline-primary" type="button" data-copy="#davUrl"><i class="bi bi-clipboard"></i></button></div>
         <div class="small mb-3">Meno: <b><?= e($user['email']) ?></b> · heslo: vytvor nižšie (prihlasovacie heslo sa tu nepoužíva)</div>
@@ -527,7 +528,7 @@ $used = used_space($uid);
       </div>
     </div>
     <?php if (!is_android_app()): ?>
-    <a class="card card-soft mb-4 text-decoration-none" href="https://github.com/<?= e(cfg('update_repo', 'richardgogola12/cloud')) ?>/releases/latest/download/cloud-android.apk">
+    <a class="card card-soft mb-4 text-decoration-none" href="app.php?action=android">
       <div class="card-body p-4 d-flex align-items-center gap-3">
         <i class="bi bi-android2 fs-2 text-success"></i>
         <div><div class="fw-semibold text-body">Android aplikácia</div><div class="small text-body-secondary">Stiahnuť APK – synchronizácia zložiek z telefónu, odtlačok prsta</div></div>

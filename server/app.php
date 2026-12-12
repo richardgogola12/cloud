@@ -18,12 +18,10 @@ try {
         json_out(['ok' => true, 'app' => 'cloud', 'name' => cfg('app_name', 'Cloud'), 'version' => APP_VERSION, 'https' => is_https()]);
     }
 
-    case 'windows': { // odkaz na stiahnutie Windows aplikácie (najnovšie vydanie windows-vX.Y.Z)
-        require_once __DIR__ . '/inc/updater.php';
+    case 'windows':   // stále aktuálne odkazy na stiahnutie (vydanie „aplikacie“ – workflow doň nahrá každú novú verziu)
+    case 'android': {
         $repo = cfg('update_repo', 'richardgogola12/cloud');
-        $to = "https://github.com/$repo/releases";
-        try { foreach (gh_releases('windows-v') as $r) if ($r['exe']) { $to = $r['exe']; break; } } catch (Throwable $e) {}
-        header('Location: ' . $to);
+        header('Location: https://github.com/' . $repo . '/releases/download/aplikacie/' . ($action === 'android' ? 'cloud-android.apk' : 'cloud-windows.exe'));
         exit;
     }
 
@@ -78,6 +76,29 @@ try {
         json_out(['ok' => true, 'user' => ['name' => $u['name'], 'email' => $u['email'], 'role' => $u['role']],
                   'quota' => ['used' => $used, 'quota' => (int)$u['quota'], 'used_h' => format_bytes($used), 'quota_h' => $u['quota'] ? format_bytes($u['quota']) : null],
                   'chunk' => chunk_size()]);
+    }
+
+    case 'dav_password': { // heslo pre sieťový disk pre toto zariadenie (Windows aplikácia pripája Cloud ako jednotku)
+        $u = bearer_user();
+        if (!$u) json_out(['ok' => false, 'error' => 'Neplatné prihlásenie.'], 401);
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') json_out(['ok' => false, 'error' => 'Použi POST.'], 405);
+        $name = trim(mb_substr((string)($_POST['name'] ?? ''), 0, 100)) ?: 'Aplikácia';
+        // to isté zariadenie má jedno heslo – staré nahradíme
+        q('DELETE FROM ' . P . 'dav_passwords WHERE user_id = ? AND name = ?', [$u['id'], $name]);
+        $abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+        $pw = '';
+        for ($i = 0; $i < 16; $i++) $pw .= $abc[random_int(0, strlen($abc) - 1)];
+        q('INSERT INTO ' . P . 'dav_passwords (user_id, name, hash) VALUES (?,?,?)', [$u['id'], $name, hash('sha256', $pw)]);
+        log_action((int)$u['id'], 'dav_password', $name);
+        json_out(['ok' => true, 'user' => $u['email'], 'password' => $pw, 'url' => (request_base_url() ?: public_url()) . '/dav.php']);
+    }
+
+    case 'dav_revoke': { // zariadenie odpojilo jednotku
+        $u = bearer_user();
+        if (!$u) json_out(['ok' => false, 'error' => 'Neplatné prihlásenie.'], 401);
+        $name = trim(mb_substr((string)($_POST['name'] ?? ''), 0, 100));
+        if ($name !== '') q('DELETE FROM ' . P . 'dav_passwords WHERE user_id = ? AND name = ?', [$u['id'], $name]);
+        json_out(['ok' => true]);
     }
 
     case 'notifications': { // nové upozornenia pre Android (od posledného známeho ID)

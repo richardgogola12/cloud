@@ -579,12 +579,24 @@
     void opts;
     if (pick) { GD.restore(); document.execCommand('insertText', false, pick); GD.markDirty(); }
   }
-  // hlasové písanie (rozpoznávanie reči robí prehliadač)
+  // hlasové písanie (rozpoznávanie reči robí prehliadač, v Android aplikácii telefón)
   let rec = null;
+  function spoken(text) {
+    let t = String(text || '').trim(); if (!t) return;
+    t = t.replace(/\s*(bodka)\s*/gi, '. ').replace(/\s*(čiarka)\s*/gi, ', ').replace(/\s*(otáznik)\s*/gi, '? ').replace(/\s*(nový riadok)\s*/gi, '\n');
+    GD.restore(); const r = GD.range(); const prev = r && r.startContainer.nodeType === 3 ? r.startContainer.nodeValue.slice(0, r.startOffset) : '';
+    if (prev && !/\s$/.test(prev)) t = ' ' + t;
+    t.split('\n').forEach((p, j) => { if (j) document.execCommand('insertParagraph'); if (p) document.execCommand('insertText', false, p); });
+    GD.markDirty();
+  }
   function voice() {
     if (!GD.canEdit()) return;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return GD.toast('Tento prehliadač hlasové písanie nepodporuje (funguje v Chrome a Edge)', 'err');
+    if (!SR) {
+      // Android aplikácia: rozpoznávanie reči telefónu (WebView ho priamo nemá)
+      if (window.CloudAndroid && CloudAndroid.voice) { window.cloudVoiceText = spoken; CloudAndroid.voice('sk-SK'); return; }
+      return GD.toast('Tento prehliadač hlasové písanie nepodporuje (funguje v Chrome a Edge)', 'err');
+    }
     if (rec) { rec.stop(); return; }
     if (!GD.store.get('voiceok', false)) {
       GD.ask('Hlasové písanie', 'Reč rozpoznáva prehliadač – Chrome a Edge pri tom posielajú zvuk na svoje servery (Google / Microsoft). Cloud sám nič neposiela. Pokračovať?', [['no', 'Zrušiť'], ['yes', 'Zapnúť', 'btn-primary']]).then(r => { if (r === 'yes') { GD.store.set('voiceok', true); voice(); } });
@@ -592,7 +604,7 @@
     }
     rec = new SR(); rec.lang = 'sk-SK'; rec.continuous = true; rec.interimResults = false;
     const b = document.createElement('button'); b.className = 'gd-mic'; b.innerHTML = '<i class="bi bi-mic-fill"></i><span>Počúvam… klikni na ukončenie</span>'; b.onclick = () => rec && rec.stop(); document.body.appendChild(b);
-    rec.onresult = (ev) => { for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) { let t = ev.results[i][0].transcript.trim(); t = t.replace(/\s*(bodka)\s*/gi, '. ').replace(/\s*(čiarka)\s*/gi, ', ').replace(/\s*(otáznik)\s*/gi, '? ').replace(/\s*(nový riadok)\s*/gi, '\n'); GD.restore(); const r = GD.range(); const prev = r && r.startContainer.nodeType === 3 ? r.startContainer.nodeValue.slice(0, r.startOffset) : ''; if (prev && !/\s$/.test(prev)) t = ' ' + t; t.split('\n').forEach((p, j) => { if (j) document.execCommand('insertParagraph'); if (p) document.execCommand('insertText', false, p); }); GD.markDirty(); } };
+    rec.onresult = (ev) => { for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) spoken(ev.results[i][0].transcript); };
     rec.onerror = (ev) => { if (ev.error !== 'no-speech' && ev.error !== 'aborted') GD.toast('Hlasové písanie: ' + (ev.error === 'not-allowed' ? 'prehliadač nemá povolený mikrofón' : ev.error), 'err'); };
     rec.onend = () => { rec = null; b.remove(); };
     try { rec.start(); } catch (e) { rec = null; b.remove(); }

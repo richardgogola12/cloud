@@ -30,6 +30,8 @@ const STATE = {
     { id: 'p1', name: 'Dokumenty', local: 'C:\\Users\\Jana\\Documents', remoteId: 2, remotePath: 'Môj disk / Dokumenty', delay: 10, subfolders: true, deleteAfter: false, enabled: true, done: 412, pending: 1, errors: 0 },
     { id: 'p2', name: 'Screenshots', local: 'C:\\Users\\Jana\\Pictures\\Screenshots', remoteId: 3, remotePath: 'Môj disk / Screenshoty', delay: 30, subfolders: false, deleteAfter: true, enabled: true, done: 57, pending: 0, errors: 0 },
   ],
+  drive: { enabled: false, letter: '', connected: false, busy: false, status: '', letters: ['G', 'H', 'K', 'Z'], mine: true },
+  snip: { hotkey: 'Ctrl+Shift+X', error: null, options: ['Ctrl+Shift+X', 'Ctrl+Alt+X', 'Ctrl+Shift+Q', 'Ctrl+Alt+S', 'PrtScn', ''] },
   settings: { SyncEnabled: true, UnmeteredOnly: false, IntervalMin: 15, Autostart: true, SendTo: true, Notify: true, AutoUpdate: true, ShotsEnabled: true, ShotsMode: 0, ShotsOpen: true, ShotsFolder: true, ShotsAutoUpload: false, ShotsUploadFolder: 3 },
   log: [{ ts: '11:58:04', msg: 'Screenshots/a.png → Môj disk / Screenshoty (nahraté)', ok: true }, { ts: 'včera 9:12', msg: 'video_dovolenka.mp4: Nedostatok miesta v Cloude', ok: false }],
 };
@@ -97,6 +99,8 @@ await shot(p, 'panel-nahrat');
 await p.click('#uGo');
 const up = (await sent(p, 'upload-start'))[0];
 ok(up && up.folder === 2 && up.files.length === 2, 'panel: nahratie do zvolenej zložky');
+await p.click('#qSnip');
+ok((await sent(p, 'snip')).length === 1, 'panel: výrez');
 ok(errs.length === 0, 'panel: bez chýb ' + errs.join(' | '));
 // prázdny stav
 await p.evaluate((s) => window.__push({ type: 'state', state: Object.assign({}, s, { activity: [], sync: { enabled: true, pairs: 0 }, pairs: [] }) }), STATE);
@@ -130,6 +134,16 @@ ok(await p.isHidden('#modal'), 'predvoľby: dialóg zavretý');
 await p.click('[data-pair-menu="1"]');
 await p.click('text=Prestať zálohovať'); await p.click('#cOk');
 ok((await sent(p, 'pair-remove')).some((m) => m.id === 'p2'), 'predvoľby: odstránenie zložky');
+await p.click('[data-sec=drive]'); await p.waitForTimeout(150);
+await p.selectOption('#drLetter', 'K'); await p.click('#drOn');
+ok((await sent(p, 'drive-connect')).some((m) => m.letter === 'K'), 'predvoľby: pripojenie jednotky K:');
+await p.evaluate((st) => window.__push({ type: 'state', state: Object.assign({}, st, { drive: { enabled: true, letter: 'K', connected: true, busy: false, status: '', letters: ['G', 'K'], mine: true } }) }), STATE);
+await p.waitForTimeout(150);
+ok(await p.isVisible('text=Pripojené ako K:'), 'predvoľby: jednotka pripojená');
+await shot(p, 'predvolby-drive');
+await p.click('[data-sec=shots]'); await p.waitForTimeout(120);
+await p.selectOption('[data-key=SnipHotkey]', 'Ctrl+Alt+X');
+ok((await sent(p, 'set')).some((m) => m.key === 'SnipHotkey' && m.value === 'Ctrl+Alt+X'), 'predvoľby: skratka výrezu');
 for (const s of ['account', 'shots', 'general', 'log']) {
   await p.click('[data-sec=' + s + ']'); await p.waitForTimeout(150);
   await shot(p, 'predvolby-' + s);

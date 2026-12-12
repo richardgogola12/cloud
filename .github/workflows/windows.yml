@@ -141,6 +141,13 @@ jobs:
             dist/cloud-windows-${{ steps.ver.outputs.name }}.exe
             dist/cloud-windows.exe
 
+      - name: Stále aktuálny odkaz na stiahnutie (vydanie „aplikacie“)
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/publish-downloads.sh dist/cloud-windows.exe
+
       - name: Upratanie starých vydaní (ponechá 3 najnovšie)
         if: github.ref == 'refs/heads/main'
         shell: bash

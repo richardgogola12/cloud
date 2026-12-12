@@ -159,6 +159,10 @@ public class Api
     public Task<JsonElement> NotificationList() => Post("api.php?action=notifications");
     public Task<JsonElement> NotificationsRead() => Post("api.php?action=notifications_read");
 
+    /// <summary>Heslo pre sieťový disk pre toto zariadenie (jednotka v Prieskumníkovi).</summary>
+    public Task<JsonElement> DavPassword(string device) => Post("app.php?action=dav_password", ("name", device));
+    public Task<JsonElement> DavRevoke(string device) => Post("app.php?action=dav_revoke", ("name", device));
+
     public Task<JsonElement> Me() => Exec(Req(HttpMethod.Get, "app.php?action=me"));
     public async Task Logout() { try { await Exec(Req(HttpMethod.Post, "app.php?action=logout")); } catch { } }
     public Task<JsonElement> Notifications(int after) => Exec(Req(HttpMethod.Get, "app.php?action=notifications&after=" + after));
