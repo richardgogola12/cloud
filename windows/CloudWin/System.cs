@@ -53,6 +53,7 @@ public static class Installer
             if (Settings.S.SendTo) Shortcut(sendTo, exe, "--upload", "Nahrať do Cloudu");
             else if (File.Exists(sendTo)) File.Delete(sendTo);
             SetAutostart(Settings.S.Autostart);
+            RegisterProtocol(exe);
             using var u = Registry.CurrentUser.CreateSubKey(UninstallKey);
             u.SetValue("DisplayName", "Cloud");
             u.SetValue("DisplayVersion", AppInfo.Version);
@@ -65,6 +66,20 @@ public static class Installer
             u.SetValue("EstimatedSize", (int)(new FileInfo(exe).Length / 1024), RegistryValueKind.DWord);
         }
         catch (Exception ex) { Log.Error("Integrácia so systémom: " + ex.Message); }
+    }
+
+    /// <summary>Odkazy cloudwin://… (návrat zo spoločného prihlásenia v prehliadači) otvoria túto aplikáciu.</summary>
+    public static void RegisterProtocol(string exe)
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.CreateSubKey(@"Software\Classes\cloudwin");
+            k.SetValue("", "URL:Cloud");
+            k.SetValue("URL Protocol", "");
+            using var c = k.CreateSubKey(@"shell\open\command");
+            c.SetValue("", Quote(exe) + " \"%1\"");
+        }
+        catch (Exception ex) { Log.Error("Registrácia cloudwin://: " + ex.Message); }
     }
 
     public static void SetAutostart(bool on)
@@ -81,6 +96,7 @@ public static class Installer
         {
             SetAutostart(false);
             Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
+            Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\cloudwin", false);
             var programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
             foreach (var f in new[] { Path.Combine(programs, "Cloud.lnk"), Path.Combine(programs, "Cloud – plátno.lnk"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "Cloud.lnk"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Cloud.lnk") })
                 try { File.Delete(f); } catch { }
