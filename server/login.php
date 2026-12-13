@@ -2,15 +2,6 @@
 require __DIR__ . '/inc/core.php';
 if (current_user()) redirect('index.php');
 
-/* Spoločné prihlásenie: rovno na SSO (núdzové prihlásenie heslom: login.php?local=1).
- * Aplikácie (WebView) sa prihlasujú vlastným tokenom, tie nepresmerúvame. */
-if (sso_enabled() && !isset($_GET['local']) && $_SERVER['REQUEST_METHOD'] !== 'POST' && empty($_SESSION['tfa'])
-    && !is_android_app() && !is_windows_app()) {
-    unset($_SESSION['sso_app_req'], $_SESSION['sso_app_code']);
-    sso_boot();
-    SsoClient::login(app_base_path() . 'index.php');
-}
-
 $email = '';
 /* druhý krok: kód z aplikácie (dvojstupňové overenie) */
 $tfa = $_SESSION['tfa'] ?? null;
@@ -113,10 +104,6 @@ require __DIR__ . '/inc/views/auth_start.php';
   <?php endforeach; ?>
   <div class="divider-text my-3"><span>alebo iný účet</span></div>
 </div>
-<?php endif; ?>
-<?php if (sso_enabled()): ?>
-<a href="<?= e(url('login.php')) ?>" class="btn btn-primary btn-lg w-100 rounded-pill mb-2"><i class="bi bi-shield-lock me-1"></i>Spoločné prihlásenie</a>
-<div class="divider-text my-3"><span>alebo núdzovo heslom</span></div>
 <?php endif; ?>
 <div id="passkeyLogin" class="d-none mb-4">
   <button type="button" class="btn btn-passkey w-100 py-3" id="btnPasskeyLogin">

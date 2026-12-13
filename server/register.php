@@ -3,8 +3,6 @@ require __DIR__ . '/inc/core.php';
 require_once __DIR__ . '/inc/mailer.php';
 if (current_user()) redirect('index.php');
 
-// so spoločným prihlásením sa účty zakladajú v SSO (Administrácia → Používatelia)
-if (sso_enabled()) { flash('info', 'Účty spravuje spoločné prihlásenie – požiadaj administrátora o prístup.'); redirect('login.php'); }
 $mode = setting('registration', 'open'); // open | approval | closed
 if ($mode === 'closed') { flash('info', 'Registrácia je momentálne vypnutá.'); redirect('login.php'); }
 

@@ -92,28 +92,6 @@
                         android:inputType="textUri" />
                 </com.google.android.material.textfield.TextInputLayout>
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/ssoBtn"
-                    android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    android:layout_marginTop="8dp"
-                    android:text="Spoločné prihlásenie"
-                    android:textSize="16sp"
-                    android:visibility="gone"
-                    app:icon="@drawable/ic_fingerprint"
-                    app:iconGravity="textStart"
-                    app:cornerRadius="28dp" />
-
-                <TextView
-                    android:id="@+id/ssoOr"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:gravity="center"
-                    android:text="alebo e-mailom a heslom"
-                    android:textColor="@color/ink_muted"
-                    android:visibility="gone" />
-
                 <com.google.android.material.textfield.TextInputLayout
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                     android:layout_width="match_parent"

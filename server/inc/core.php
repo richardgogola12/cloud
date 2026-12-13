@@ -309,11 +309,6 @@ function track_session(array $user, string $method): void {
 }
 function require_login(): array {
     $u = current_user();
-    // prihlásený cez SSO a medzitým odhlásený inde (alebo mu bol odobratý prístup) → odhlásiť aj tu
-    if ($u && empty($GLOBALS['_app_token_id']) && sso_enabled() && isset($_SESSION['sso_user'])) {
-        sso_boot();
-        if (!SsoClient::stillValid()) { logout_user(); $u = null; }
-    }
     if (!$u) {
         if (is_ajax()) json_out(['ok' => false, 'error' => 'Nie si prihlásený.'], 401);
         redirect('login.php');
@@ -510,7 +505,6 @@ require_once __DIR__ . '/digest.php';
 require_once __DIR__ . '/totp.php';
 require_once __DIR__ . '/backup.php';
 require_once __DIR__ . '/report.php';
-require_once __DIR__ . '/sso.php';
 
 setting('schema_version');
 if (!empty($GLOBALS['_settings_ok']) && (int)setting('schema_version', '1') < SCHEMA_VERSION) {

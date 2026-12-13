@@ -18,10 +18,7 @@ import sk.rgogola.cloud.net.Api
 
 /** Prihlásenie e-mailom a heslom (rovnaké ako na webe); potom voliteľne odtlačok prsta. */
 class LoginActivity : AppCompatActivity() {
-    companion object {
-        const val EXTRA_ADD = "add_account"
-        const val EXTRA_SSO_CODE = "sso_code"
-    }
+    companion object { const val EXTRA_ADD = "add_account" }
     private lateinit var b: ActivityLoginBinding
     private val prefs by lazy { Prefs(this) }
     private val addMode by lazy { intent.getBooleanExtra(EXTRA_ADD, false) && prefs.loggedIn }
@@ -51,9 +48,6 @@ class LoginActivity : AppCompatActivity() {
             serverLauncher.launch(Intent(this, ServerActivity::class.java).putExtra(ServerActivity.EXTRA_FROM_LOGIN, true))
         }
         b.loginBtn.setOnClickListener { doLogin() }
-        b.ssoBtn.setOnClickListener { startSso() }
-        checkSso()
-        intent.getStringExtra(EXTRA_SSO_CODE)?.let { finishSso(it) }
         b.password.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_DONE) { doLogin(); true } else false }
         b.forgotBtn.setOnClickListener { openWeb("forgot.php") }
         b.registerBtn.setOnClickListener { openWeb("register.php") }
@@ -63,60 +57,6 @@ class LoginActivity : AppCompatActivity() {
         b.server.setText(prefs.server)
         b.serverLayout.visibility = View.VISIBLE
         showError(null)
-        checkSso()
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        intent.getStringExtra(EXTRA_SSO_CODE)?.let { finishSso(it) }
-    }
-
-    // ---------- Spoločné prihlásenie (SSO) ----------
-    private val ssoPrefs by lazy { getSharedPreferences("cloud_sso", MODE_PRIVATE) }
-
-    /** Ukáže tlačidlo, ak server podporuje spoločné prihlásenie. */
-    private fun checkSso() {
-        val server = serverUrl()
-        if (!Regex("^https?://[^/\\s]+").containsMatchIn(server)) return
-        lifecycleScope.launch {
-            val on = withContext(Dispatchers.IO) { runCatching { Api(prefs).info(server).optBoolean("sso") }.getOrDefault(false) }
-            b.ssoBtn.visibility = if (on) View.VISIBLE else View.GONE
-            b.ssoOr.visibility = b.ssoBtn.visibility
-        }
-    }
-
-    private fun b64u(bytes: ByteArray) = android.util.Base64.encodeToString(bytes,
-        android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)
-
-    /** Otvorí prihlásenie v prehliadači; návrat príde ako cloudapp://sso?code=… (SsoReturnActivity). */
-    private fun startSso() {
-        val server = serverUrl()
-        val verifier = b64u(ByteArray(48).also { java.security.SecureRandom().nextBytes(it) })
-        val challenge = b64u(java.security.MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
-        ssoPrefs.edit().putString("verifier", verifier).putString("server", server).putBoolean("add", addMode).apply()
-        val uri = Uri.parse(server.trimEnd('/') + "/sso_app.php").buildUpon()
-            .appendQueryParameter("challenge", challenge)
-            .appendQueryParameter("device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim())
-            .appendQueryParameter("scheme", "cloudapp")
-            .build()
-        try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (e: Exception) { showError("Nenašiel sa prehliadač na prihlásenie.") }
-    }
-
-    private fun finishSso(code: String) {
-        val verifier = ssoPrefs.getString("verifier", null)
-        val server = ssoPrefs.getString("server", null) ?: serverUrl()
-        ssoPrefs.edit().remove("verifier").apply()
-        if (verifier == null) { showError("Prihlásenie vypršalo, skús to znova."); return }
-        showError(null)
-        b.loginBtn.isEnabled = false; b.ssoBtn.isEnabled = false
-        b.progress.visibility = View.VISIBLE
-        lifecycleScope.launch {
-            val res = withContext(Dispatchers.IO) { runCatching { Api(prefs).ssoExchange(server, code, verifier) } }
-            b.loginBtn.isEnabled = true; b.ssoBtn.isEnabled = true
-            b.progress.visibility = View.INVISIBLE
-            res.onFailure { e -> showError(e.message ?: "Prihlásenie zlyhalo.") }
-            res.onSuccess { j -> onLoggedIn(server, j) }
-        }
     }
 
     private fun serverUrl(): String = ServerActivity.normalize(b.server.text?.toString().orEmpty())
@@ -172,30 +112,27 @@ class LoginActivity : AppCompatActivity() {
                     else -> e.message ?: "Prihlásenie zlyhalo."
                 })
             }
-            res.onSuccess { j -> onLoggedIn(server, j) }
-        }
-    }
-
-    /** Spoločné dokončenie prihlásenia (heslom aj cez SSO). */
-    private fun onLoggedIn(server: String, j: org.json.JSONObject) {
-        val u = j.getJSONObject("user")
-        // predchádzajúci účet ostane v zozname, jeho synchronizácia a nahrávanie sa zastavia
-        if (addMode) prefs.server = origServer
-        prefs.rememberCurrent()
-        if (prefs.loggedIn) {
-            sk.rgogola.cloud.sync.SyncService.stop(this@LoginActivity)
-            if (sk.rgogola.cloud.sync.UploadQueue.size(this@LoginActivity) > 0) {
-                sk.rgogola.cloud.sync.UploadQueue.clear(this@LoginActivity)
-                try { startService(Intent(this@LoginActivity, sk.rgogola.cloud.sync.UploadService::class.java).setAction(sk.rgogola.cloud.sync.UploadService.ACTION_CANCEL)) } catch (_: Exception) {}
+            res.onSuccess { j ->
+                val u = j.getJSONObject("user")
+                // predchádzajúci účet ostane v zozname, jeho synchronizácia a nahrávanie sa zastavia
+                if (addMode) prefs.server = origServer
+                prefs.rememberCurrent()
+                if (prefs.loggedIn) {
+                    sk.rgogola.cloud.sync.SyncService.stop(this@LoginActivity)
+                    if (sk.rgogola.cloud.sync.UploadQueue.size(this@LoginActivity) > 0) {
+                        sk.rgogola.cloud.sync.UploadQueue.clear(this@LoginActivity)
+                        try { startService(Intent(this@LoginActivity, sk.rgogola.cloud.sync.UploadService::class.java).setAction(sk.rgogola.cloud.sync.UploadService.ACTION_CANCEL)) } catch (_: Exception) {}
+                    }
+                }
+                if (prefs.server != server) prefs.serverHistory = listOf(server, prefs.server) + prefs.serverHistory
+                prefs.activate(Prefs.Account(server, j.getString("token"), u.optString("name"), u.optString("email")))
+                prefs.rememberCurrent()
+                done = true
+                android.webkit.CookieManager.getInstance().removeAllCookies(null)
+                CloudApp.kick(applicationContext)
+                offerBiometric()
             }
         }
-        if (prefs.server != server) prefs.serverHistory = listOf(server, prefs.server) + prefs.serverHistory
-        prefs.activate(Prefs.Account(server, j.getString("token"), u.optString("name"), u.optString("email")))
-        prefs.rememberCurrent()
-        done = true
-        android.webkit.CookieManager.getInstance().removeAllCookies(null)
-        CloudApp.kick(applicationContext)
-        offerBiometric()
     }
 
     private fun offerBiometric() {

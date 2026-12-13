@@ -3,7 +3,7 @@ declare(strict_types=1);
 /* ------------------------------------------------------------------
  *  Automatické migrácie databázy (spúšťajú sa samé pri prvej požiadavke)
  * ------------------------------------------------------------------ */
-const SCHEMA_VERSION = 25;
+const SCHEMA_VERSION = 24;
 
 function col_exists(string $table, string $col): bool {
     return (bool)q('SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', [$table, $col])->fetchColumn();
@@ -44,7 +44,6 @@ function migrate(): void {
         if ($v < 22) migrate_v22();
         if ($v < 23) migrate_v23();
         if ($v < 24) migrate_v24();
-        if ($v < 25) migrate_v25();
         setting_set('schema_version', (string)SCHEMA_VERSION);
     } finally {
         if ($fp) { flock($fp, LOCK_UN); fclose($fp); }
@@ -485,10 +484,4 @@ function migrate_v23(): void {
 /* v24: fotky HEIC/HEIF uložené so všeobecným typom (staršie libmagic) dostanú správny typ, aby sa zobrazovali ako fotky */
 function migrate_v24(): void {
     db()->exec('UPDATE ' . P . "files SET mime = 'image/heic' WHERE mime IN ('application/octet-stream', 'video/quicktime', 'application/x-iso9660-image') AND (LOWER(name) LIKE '%.heic' OR LOWER(name) LIKE '%.heif' OR LOWER(name) LIKE '%.hif')");
-}
-
-/* v25: spoločné prihlásenie (SSO) – prepojenie lokálneho účtu so SSO účtom */
-function migrate_v25(): void {
-    add_col(P . 'users', 'sso_user_id', 'INT UNSIGNED NULL DEFAULT NULL');
-    if (!idx_exists(P . 'users', 'uq_cloud_users_sso')) db()->exec('CREATE UNIQUE INDEX uq_cloud_users_sso ON ' . P . 'users (sso_user_id)');
 }
