@@ -437,8 +437,6 @@
     const L = ui.login, hist = (S && S.servers) || [];
     app.innerHTML = '<div class="login"><div class="box"><img src="logo.png" alt=""><h1>Prihlásenie</h1><p>Pripoj tento počítač k svojmu Cloudu.</p>'
       + '<label class="fld"><span>Adresa servera</span><input class="inp" id="lServer" list="lHist" placeholder="napr. cloud.mojadomena.sk" value="' + esc(L.server || hist[0] || '') + '"><datalist id="lHist">' + hist.map((h) => '<option value="' + esc(h) + '">').join('') + '</datalist></label>'
-      + '<button class="btn fill" id="lSso" style="width:100%;margin:6px 0 2px"><i class="bi bi-fingerprint"></i>Spoločné prihlásenie</button>'
-      + '<div class="err-msg" id="lSsoInfo" style="color:inherit;opacity:.7;text-align:center">' + (L.ssoWait ? 'Dokonči prihlásenie v prehliadači…' : 'alebo e-mailom a heslom') + '</div>'
       + '<label class="fld"><span>E-mail</span><input class="inp" id="lEmail" type="email" value="' + esc(L.email || '') + '"></label>'
       + '<label class="fld"><span>Heslo</span><input class="inp" id="lPass" type="password"></label>'
       + '<label class="fld" id="lCodeF"' + (L.needCode ? '' : ' hidden') + '><span>Overovací kód (z aplikácie alebo záložný kód)</span><input class="inp" id="lCode" inputmode="numeric" autocomplete="one-time-code"></label>'
@@ -452,13 +450,6 @@
       send('login', { server, email, password, code });
     };
     $('#lGo').onclick = go;
-    $('#lSso').onclick = () => {
-      const server = $('#lServer').value.trim();
-      if (!server) { $('#lErr').textContent = 'Vyplň adresu servera.'; $('#lServer').focus(); return; }
-      Object.assign(L, { server, error: '' }); $('#lErr').textContent = '';
-      $('#lSso').disabled = true; $('#lSsoInfo').textContent = 'Otváram prehliadač…';
-      send('sso-login', { server });
-    };
     $$('.inp', app).forEach((i) => (i.onkeydown = (e) => { if (e.key === 'Enter') go(); }));
     if ($('#lNo')) $('#lNo').onclick = () => send('close');
     setTimeout(() => { const f = L.needCode ? $('#lCode') : !$('#lServer').value ? $('#lServer') : !$('#lEmail').value ? $('#lEmail') : $('#lPass'); f.focus(); }, 50);
@@ -500,17 +491,9 @@
       case 'picked': if (ui.edit && m.path) { ui.edit.local = m.path; const l = $('#eLocal', modal); if (l) l.value = m.path; } break;
       case 'pair-saved': if (m.ok) { closeModal(); toast(m.msg || 'Uložené'); } else { const e = $('#eErr', modal); if (e) e.textContent = m.error || 'Chyba'; } break;
       case 'upload': ui.upload = { files: m.files || [], folder: m.folder || 0 }; if (!folders) send('folders'); uploadDialog(); break;
-      case 'sso-wait': {
-        ui.login.ssoWait = true;
-        const i = $('#lSsoInfo'); if (i) i.textContent = 'Dokonči prihlásenie v prehliadači…';
-        const s = $('#lSso'); if (s) s.disabled = false;
-        break;
-      }
       case 'login-result': {
         const L = ui.login;
         if (m.ok) { L.error = ''; return; }
-        L.ssoWait = false;
-        { const s = $('#lSso'); if (s) s.disabled = false; const i = $('#lSsoInfo'); if (i) i.textContent = 'alebo e-mailom a heslom'; }
         L.error = m.error || 'Prihlásenie zlyhalo';
         $('#lErr').textContent = L.error;
         const b = $('#lGo'); b.disabled = false; b.textContent = 'Prihlásiť sa';
