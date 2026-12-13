@@ -12,10 +12,40 @@ $action = $_GET['action'] ?? '';
 $in = json_decode(file_get_contents('php://input') ?: '', true);
 if (!is_array($in)) $in = $_POST;
 
+
+/** Vydá token aplikácie (Android/Windows) – po prihlásení heslom alebo cez SSO. */
+function app_issue_token(array $u, string $device): string {
+    $token = bin2hex(random_bytes(32));
+    q('INSERT INTO ' . P . 'app_tokens (user_id, token_hash, name, ip) VALUES (?,?,?,?)', [$u['id'], hash('sha256', $token), $device, client_ip()]);
+    q('UPDATE ' . P . 'users SET last_login = NOW() WHERE id = ?', [$u['id']]);
+    log_action((int)$u['id'], 'app_login', $device);
+    notify((int)$u['id'], 'device', 'Prihlásenie v aplikácii', $device . ' · IP ' . client_ip(), 'profile.php#sessions');
+    if (setting('notify_new_device', '1') === '1') {
+        send_mail($u['email'], 'Prihlásenie v aplikácii – ' . cfg('app_name'), 'Nové prihlásenie v aplikácii',
+            '<p>Ahoj ' . e($u['name']) . ', do tvojho účtu sa práve prihlásila aplikácia (Android alebo Windows).</p>'
+            . '<p><b>Zariadenie:</b> ' . e($device) . '<br><b>IP adresa:</b> ' . e(client_ip()) . '<br><b>Čas:</b> ' . date('d.m.Y H:i') . '</p>'
+            . '<p>Ak si to nebol(a) ty, zmeň si heslo – tým sa odhlásia všetky zariadenia aj aplikácie.</p>',
+            'Skontrolovať zariadenia', public_url() . '/profile.php#sessions');
+    }
+    return $token;
+}
+
 try {
     switch ($action) {
     case 'info': { // overenie adresy servera v aplikácii (bez prihlásenia)
-        json_out(['ok' => true, 'app' => 'cloud', 'name' => cfg('app_name', 'Cloud'), 'version' => APP_VERSION, 'https' => is_https()]);
+        json_out(['ok' => true, 'app' => 'cloud', 'name' => cfg('app_name', 'Cloud'), 'version' => APP_VERSION, 'https' => is_https(), 'sso' => sso_enabled()]);
+    }
+
+    case 'sso_exchange': { // jednorazový kód zo sso_app.php + PKCE overovač → token aplikácie
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') json_out(['ok' => false, 'error' => 'Metóda nie je povolená'], 405);
+        if (!sso_enabled()) json_out(['ok' => false, 'error' => 'Spoločné prihlásenie nie je zapnuté.'], 404);
+        if (too_many_attempts()) throw new RuntimeException('Príliš veľa neúspešných pokusov. Skús to o 15 minút.');
+        $r = sso_redeem_code(strtolower((string)($in['code'] ?? '')), (string)($in['verifier'] ?? ''));
+        if (!$r) { record_failed_attempt('sso'); throw new RuntimeException('Prihlasovací kód je neplatný alebo vypršal. Skús to znova.'); }
+        [$u, $dev] = $r;
+        $device = mb_substr(trim((string)($in['device'] ?? '')) ?: $dev, 0, 100);
+        $token = app_issue_token($u, $device);
+        json_out(['ok' => true, 'token' => $token, 'user' => ['name' => $u['name'], 'email' => $u['email']]]);
     }
 
     case 'windows':   // stále aktuálne odkazy na stiahnutie (vydanie „aplikacie“ – workflow doň nahrá každú novú verziu)
@@ -41,19 +71,8 @@ try {
             if ($code === '') json_out(['ok' => false, 'need_code' => true, 'error' => 'Zadaj overovací kód z aplikácie (alebo záložný kód).'], 428);
             if (!totp_check($u, $code)) { record_failed_attempt($email); json_out(['ok' => false, 'need_code' => true, 'error' => 'Nesprávny overovací kód.'], 428); }
         }
-        $token = bin2hex(random_bytes(32));
         $device = mb_substr(trim((string)($in['device'] ?? 'Android')) ?: 'Android', 0, 100);
-        q('INSERT INTO ' . P . 'app_tokens (user_id, token_hash, name, ip) VALUES (?,?,?,?)', [$u['id'], hash('sha256', $token), $device, client_ip()]);
-        q('UPDATE ' . P . 'users SET last_login = NOW() WHERE id = ?', [$u['id']]);
-        log_action((int)$u['id'], 'app_login', $device);
-        notify((int)$u['id'], 'device', 'Prihlásenie v aplikácii', $device . ' · IP ' . client_ip(), 'profile.php#sessions');
-        if (setting('notify_new_device', '1') === '1') {
-            send_mail($u['email'], 'Prihlásenie v aplikácii – ' . cfg('app_name'), 'Nové prihlásenie v aplikácii',
-                '<p>Ahoj ' . e($u['name']) . ', do tvojho účtu sa práve prihlásila aplikácia (Android alebo Windows).</p>'
-                . '<p><b>Zariadenie:</b> ' . e($device) . '<br><b>IP adresa:</b> ' . e(client_ip()) . '<br><b>Čas:</b> ' . date('d.m.Y H:i') . '</p>'
-                . '<p>Ak si to nebol(a) ty, zmeň si heslo – tým sa odhlásia všetky zariadenia aj aplikácie.</p>',
-                'Skontrolovať zariadenia', public_url() . '/profile.php#sessions');
-        }
+        $token = app_issue_token($u, $device);
         json_out(['ok' => true, 'token' => $token, 'user' => ['name' => $u['name'], 'email' => $u['email']]]);
     }
 
