@@ -78,6 +78,18 @@ class Api(private val prefs: Prefs) {
         return exec(req)
     }
 
+    /** Spoločné prihlásenie: jednorazový kód zo sso_app.php + PKCE overovač → token. */
+    fun ssoExchange(server: String, code: String, verifier: String): JSONObject {
+        val body = JSONObject().put("code", code).put("verifier", verifier)
+            .put("device", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
+        val req = Request.Builder().url(url("app.php?action=sso_exchange", server))
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/json")
+            .post(body.toString().toRequestBody(JSON))
+            .build()
+        return exec(req)
+    }
+
     fun me(): JSONObject = exec(builder("app.php?action=me").get().build())
 
     /** Platí aktuálny token aj na inej adrese servera? */

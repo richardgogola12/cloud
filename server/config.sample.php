@@ -34,6 +34,16 @@ return [
     // --- Predvolená kvóta pre nových používateľov (bajty) ---
     'default_quota' => 5 * 1024 * 1024 * 1024,     // 5 GB
 
+    // --- Spoločné prihlásenie (SSO) – prázdne client_id = prihlasovanie po starom ---
+    // V SSO (Administrácia → Aplikácie) pridaj redirect URI:
+    //   https://cloud.example.sk/sso_callback.php   (web)
+    //   https://cloud.example.sk/sso_app.php        (Android/Windows aplikácia)
+    'sso' => [
+        'auth_url'      => '',                       // napr. https://example.sk/auth
+        'client_id'     => '',                       // napr. cloud
+        'client_secret' => '',
+    ],
+
     // --- SMTP (predvolené, dajú sa prepísať v admine) ---
     'smtp_host'   => 'smtp.example.sk',
     'smtp_port'   => 587,
