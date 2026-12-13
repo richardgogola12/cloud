@@ -155,6 +155,15 @@ public class Api
         return Exec(r);
     }
 
+    /// <summary>Spoločné prihlásenie: jednorazový kód zo sso_app.php + PKCE overovač → token.</summary>
+    public Task<JsonElement> SsoExchange(string code, string verifier)
+    {
+        var r = new HttpRequestMessage(HttpMethod.Post, Url("app.php?action=sso_exchange"));
+        var body = JsonSerializer.Serialize(new { code, verifier, device = AppInfo.DeviceName });
+        r.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        return Exec(r);
+    }
+
     /// <summary>Posledných 30 upozornení (prečítané aj neprečítané) – pre panel.</summary>
     public Task<JsonElement> NotificationList() => Post("api.php?action=notifications");
     public Task<JsonElement> NotificationsRead() => Post("api.php?action=notifications_read");

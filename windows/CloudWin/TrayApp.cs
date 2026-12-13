@@ -99,6 +99,8 @@ public class TrayApp : ApplicationContext
     private void HandleArgs(string[] args, bool startup)
     {
         args ??= Array.Empty<string>();
+        var ssoUrl = args.FirstOrDefault(a => a.StartsWith("cloudwin://", StringComparison.OrdinalIgnoreCase));
+        if (ssoUrl != null) { _ = FinishSso(ssoUrl); return; }
         var files = args.Where(a => !a.StartsWith("--")).ToList();
         if (args.Contains("--upload") || files.Count > 0) { AskUpload(files); return; }
         if (args.Contains("--canvas")) { ShowCanvas(); return; }
@@ -323,6 +325,7 @@ public class TrayApp : ApplicationContext
             case "add-account": ShowLogin(); break;
             case "logout": await Logout(m.Str("key")); break;
             case "login": await DoLogin(form, m); break;
+            case "sso-login": await StartSso(form, m); break;
         }
     }
 
@@ -522,22 +525,95 @@ public class TrayApp : ApplicationContext
                 }
             }
             var j = await api.Login(m.Str("email"), m.Str("password"), m.Str("code"));
-            var user = j.GetProperty("user");
-            var acc = new Account { Server = server, Email = user.Str("email", m.Str("email")), Name = user.Str("name") };
-            acc.Token = j.Str("token");
-            Settings.AddAccount(acc);
-            Settings.S.LastNotifId = 0; Settings.Save();
-            Log.Info($"Prihlásený {acc.Email} na {server}");
-            _folders = null; _quota = default; _notifs = default;
-            form.Post(new { type = "login-result", ok = true });
-            form.AllowClose = true; form.Close();
-            _ = _canvas?.SendFolders();
-            _sync.Kick();
-            await Poll();
-            if (Settings.S.Pairs.Count == 0) ShowPrefs("pc", true); else _panel.ShowAtTray();
+            await FinishLogin(form, server, j, m.Str("email"));
         }
         catch (ApiException ex) { form.Post(new { type = "login-result", ok = false, error = ex.Message, needCode = ex.NeedCode }); }
         catch (Exception ex) { form.Post(new { type = "login-result", ok = false, error = ex.Message }); }
+    }
+
+    private async Task FinishLogin(UiForm form, string server, JsonElement j, string fallbackEmail)
+    {
+        var user = j.GetProperty("user");
+        var acc = new Account { Server = server, Email = user.Str("email", fallbackEmail), Name = user.Str("name") };
+        acc.Token = j.Str("token");
+        Settings.AddAccount(acc);
+        Settings.S.LastNotifId = 0; Settings.Save();
+        Log.Info($"Prihlásený {acc.Email} na {server}");
+        _folders = null; _quota = default; _notifs = default;
+        if (form is { IsDisposed: false })
+        {
+            form.Post(new { type = "login-result", ok = true });
+            form.AllowClose = true; form.Close();
+        }
+        _ = _canvas?.SendFolders();
+        _sync.Kick();
+        await Poll();
+        if (Settings.S.Pairs.Count == 0) ShowPrefs("pc", true); else _panel.ShowAtTray();
+    }
+
+    // ---------- spoločné prihlásenie (SSO) ----------
+    private (string server, string verifier, DateTime at)? _sso;
+
+    private static string B64u(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    /// <summary>Otvorí prihlásenie v prehliadači; návrat príde ako cloudwin://sso?code=… (cez druhú inštanciu a pipe).</summary>
+    private async Task StartSso(UiForm form, JsonElement m)
+    {
+        var server = Api.Normalize(m.Str("server"));
+        try
+        {
+            if (!Uri.TryCreate(server, UriKind.Absolute, out _)) throw new ApiException("Neplatná adresa servera.");
+            var api = new Api(server);
+            JsonElement info = default;
+            for (int attempt = 0; ; attempt++)
+            {
+                try { info = await api.Info(); break; }
+                catch (ApiException ex) when (ex.Code == -1 && attempt == 0 && Trust.PendingFor(server) is { } p)
+                {
+                    if (!Trust.Ask(form, p)) throw;
+                }
+            }
+            if (!(info.TryGetProperty("sso", out var on) && on.ValueKind == JsonValueKind.True))
+                throw new ApiException("Server nemá zapnuté spoločné prihlásenie – prihlás sa e-mailom a heslom.");
+            Installer.RegisterProtocol(Installer.Exe);
+            var verifier = B64u(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48));
+            var challenge = B64u(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(verifier)));
+            _sso = (server, verifier, DateTime.UtcNow);
+            Shell.Open(server.TrimEnd('/') + "/sso_app.php?scheme=cloudwin&challenge=" + challenge
+                + "&device=" + Uri.EscapeDataString(AppInfo.DeviceName));
+            form.Post(new { type = "sso-wait" });
+        }
+        catch (ApiException ex) { form.Post(new { type = "login-result", ok = false, error = ex.Message }); }
+        catch (Exception ex) { form.Post(new { type = "login-result", ok = false, error = ex.Message }); }
+    }
+
+    private async Task FinishSso(string url)
+    {
+        var pending = _sso;
+        _sso = null;
+        string code = null;
+        try
+        {
+            var q = new Uri(url).Query.TrimStart('?').Split('&').Select(p => p.Split('=', 2)).Where(p => p.Length == 2)
+                .ToDictionary(p => Uri.UnescapeDataString(p[0]), p => Uri.UnescapeDataString(p[1]));
+            q.TryGetValue("code", out code);
+        }
+        catch { }
+        if (pending == null || code == null || DateTime.UtcNow - pending.Value.at > TimeSpan.FromMinutes(10))
+        {
+            Balloon("Cloud", "Prihlásenie vypršalo – skús to znova.", ToolTipIcon.Warning, ShowLogin);
+            return;
+        }
+        try
+        {
+            var j = await new Api(pending.Value.server).SsoExchange(code, pending.Value.verifier);
+            await FinishLogin(_login, pending.Value.server, j, "");
+        }
+        catch (Exception ex)
+        {
+            if (_login is { IsDisposed: false }) { _login.Post(new { type = "login-result", ok = false, error = ex.Message }); Native.BringToFront(_login); }
+            else Balloon("Cloud", "Prihlásenie zlyhalo: " + ex.Message, ToolTipIcon.Error, ShowLogin);
+        }
     }
 
     private void Switch(string key)
