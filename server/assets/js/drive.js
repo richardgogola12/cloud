@@ -2192,7 +2192,8 @@
   }
   document.addEventListener('keydown', (e) => {
     const t = e.target;
-    if (t.matches('input, textarea, select, [contenteditable]') || t.closest('.select2-container')) return;
+    // zaškrtávacie políčko položky skratky neblokuje (po kliknutí naň v ňom ostane fokus – Esc, Delete, Ctrl+A… musia fungovať)
+    if (t.matches('input:not(.item-check):not(#checkAll), textarea, select, [contenteditable]') || t.closest('.select2-container')) return;
     // náhľad
     if ($('#previewModal').classList.contains('show')) {
       if (e.key === ' ') { e.preventDefault(); $('#previewPlay').click(); }
