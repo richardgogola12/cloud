@@ -47,7 +47,10 @@ Akcie pre súbor nájdeš pod tlačidlom <b>⋮</b> pri každej položke, najča
 </ol>
 <p><b>Ťahaj a pusť:</b> súbory alebo celé zložky môžeš jednoducho potiahnuť myšou z počítača do okna prehliadača – aj priamo na konkrétnu zložku v zozname.</p>
 <h3>Nahranie celej zložky</h3>
-<p><b>+ Nový → Nahrať zložku</b> nahrá zložku so všetkými podzložkami a zachová ich štruktúru.</p>
+<p><b>+ Nový → Nahrať zložku</b> nahrá zložku so všetkými podzložkami a zachová ich štruktúru. Po výbere zložky sa otvorí okno, kde cez
+<b>Pridať ďalšiu zložku</b> (alebo <b>Pridať súbory</b>) pridáš ďalšie – nahrajú sa <b>všetky naraz</b>. Krížikom položku zo zoznamu odoberieš.
+V časti <b>Nahrať do</b> vyberieš cieľovú zložku, tlačidlom <b>Nová</b> ju môžeš hneď aj vytvoriť.
+V Android aplikácii sa po výbere zložky ukáže zoznam s tlačidlom <b>Pridať ďalšiu</b>; ťuknutím na zložku v zozname ju odoberieš.</p>
 <h3>Veľké súbory a výpadok siete</h3>
 <p>Súbory sa nahrávajú po častiach. Ak vypadne internet alebo zavrieš okno, pri ďalšom nahratí toho istého súboru sa pokračuje tam,
 kde sa skončilo. Najväčšiu povolenú veľkosť súboru určuje administrátor.</p>
@@ -80,7 +83,7 @@ V mriežke použi ikonu zoradenia vpravo hore. Ktoré stĺpce sa majú ukazovať
     <tr><td>Zdieľať</td><td>Zdieľanie s ľuďmi alebo verejným odkazom.</td></tr>
     <tr><td>Štítky a farba…</td><td>Pridá alebo odoberie štítky a nastaví farbu položky.</td></tr>
     <tr><td>Premenovať</td><td>Zmena názvu (<kbd>F2</kbd>).</td></tr>
-    <tr><td>Presunúť / Vytvoriť kópiu</td><td>Presunie položku do inej zložky (výber v strome zložiek) alebo vytvorí jej kópiu.</td></tr>
+    <tr><td>Presunúť / Vytvoriť kópiu</td><td>Presunie položku do inej zložky (výber v strome zložiek) alebo vytvorí jej kópiu. Tlačidlom <b>Nová</b> vedľa výberu vytvoríš novú zložku vo vybranej zložke – hneď sa vyberie.</td></tr>
     <tr><td>Pridať / odstrániť hviezdičku</td><td>Položka sa objaví v sekcii S hviezdičkou (<kbd>S</kbd>).</td></tr>
     <tr><td>Verzie</td><td>Staršie verzie súboru – stiahnuť, obnoviť, zmazať.</td></tr>
     <tr><td>Informácie</td><td>Veľkosť, typ, umiestnenie, vlastník, dátumy, zdieľanie (<kbd>I</kbd>).</td></tr>
@@ -511,7 +514,8 @@ Kliknutím na upozornenie sa presunieš na dané miesto.</p>
 </ol>
 <p>Aplikácia sa vie <b>sama aktualizovať</b> – keď vyjde nová verzia, ponúkne ju (alebo v menu <b>Aktualizácia aplikácie</b>).</p>
 <h3>Automatické nahrávanie fotiek a synchronizácia</h3>
-<p>V menu <b>Synchronizácia telefónu</b> ťukni na <b>Pridať zložku</b>, vyber zložku v telefóne (napr. <i>DCIM/Camera</i>) a cieľovú zložku v Cloude.
+<p>V menu <b>Synchronizácia telefónu</b> ťukni na <b>Pridať zložku</b>, vyber zložku v telefóne (napr. <i>DCIM/Camera</i>) a cieľovú zložku v Cloude
+(alebo <b>Nová zložka s vlastným názvom…</b> – vytvorí sa v naposledy vybranej zložke).
 Nové fotky a súbory sa nahrajú hneď, ako vzniknú. Nastaviť môžeš:</p>
 <ul>
   <li><b>Automatická synchronizácia</b> zapnutá / vypnutá,</li>

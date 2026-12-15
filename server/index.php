@@ -160,12 +160,32 @@ require __DIR__ . '/inc/views/layout_start.php';
       <div class="modal-header border-0"><h5 class="modal-title" id="moveTitle">Presunúť do</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
         <label class="form-label small text-body-secondary">Cieľová zložka</label>
-        <select id="moveTarget" class="form-select"></select>
+        <div class="d-flex gap-2 align-items-start"><div class="flex-grow-1 min-w-0"><select id="moveTarget" class="form-select"></select></div><button type="button" class="btn btn-outline-primary rounded-pill text-nowrap" data-newfolder="moveTarget" title="Nová zložka vo vybranej zložke"><i class="bi bi-folder-plus me-1"></i>Nová</button></div>
       </div>
       <div class="modal-footer border-0"><button type="button" class="btn btn-light rounded-pill" data-bs-dismiss="modal">Zrušiť</button><button class="btn btn-primary rounded-pill px-4" id="moveOk">Presunúť</button></div>
     </form>
   </div>
 </div>
+
+<!-- nahratie viacerých zložiek a súborov naraz -->
+<div class="modal fade" id="upModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <form class="modal-content" id="upForm">
+      <div class="modal-header border-0"><h5 class="modal-title" id="upTitle">Nahrať zložky</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="list-group mb-3" id="upPicked"></div>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <button type="button" class="btn btn-outline-primary rounded-pill" id="upAddFolder"><i class="bi bi-folder-plus me-1"></i>Pridať ďalšiu zložku</button>
+          <button type="button" class="btn btn-outline-secondary rounded-pill" id="upAddFiles"><i class="bi bi-file-earmark-plus me-1"></i>Pridať súbory</button>
+        </div>
+        <label class="form-label small text-body-secondary">Nahrať do</label>
+        <div class="d-flex gap-2 align-items-start"><div class="flex-grow-1 min-w-0"><select id="upTarget" class="form-select"></select></div><button type="button" class="btn btn-outline-primary rounded-pill text-nowrap" data-newfolder="upTarget" title="Nová zložka vo vybranej zložke"><i class="bi bi-folder-plus me-1"></i>Nová</button></div>
+      </div>
+      <div class="modal-footer border-0"><button type="button" class="btn btn-light rounded-pill" data-bs-dismiss="modal">Zrušiť</button><button class="btn btn-primary rounded-pill px-4" id="upGo">Nahrať</button></div>
+    </form>
+  </div>
+</div>
+<input type="file" id="upFilesInput" multiple hidden>
 
 <!-- náhľad -->
 <div class="modal fade" id="previewModal" tabindex="-1">

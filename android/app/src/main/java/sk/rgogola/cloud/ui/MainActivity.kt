@@ -298,10 +298,38 @@ class MainActivity : AppCompatActivity() {
         UploadService.enqueueFiles(applicationContext, uploadTarget, uris)
         Toast.makeText(this, "Nahrávam ${uris.size} ${if (uris.size == 1) "súbor" else if (uris.size in 2..4) "súbory" else "súborov"} na pozadí – priebeh je v notifikácii", Toast.LENGTH_LONG).show()
     }
+    /* nahratie viacerých zložiek naraz: po výbere každej sa dá pridať ďalšia, potom sa nahrajú všetky */
+    private val pendingTrees = mutableListOf<Uri>()
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri == null) return@registerForActivityResult
-        UploadService.enqueueTree(applicationContext, uploadTarget, uri)
-        Toast.makeText(this, "Zložka sa nahráva na pozadí – priebeh je v notifikácii. Aplikáciu môžeš zavrieť.", Toast.LENGTH_LONG).show()
+        if (uri != null && pendingTrees.none { it == uri }) pendingTrees.add(uri)
+        if (pendingTrees.isEmpty()) return@registerForActivityResult
+        showFolderQueue()
+    }
+
+    private fun treeName(u: Uri): String =
+        androidx.documentfile.provider.DocumentFile.fromTreeUri(this, u)?.name ?: u.lastPathSegment?.substringAfterLast(':') ?: "zložka"
+
+    private fun showFolderQueue() {
+        val names = pendingTrees.map { "📁  " + treeName(it) }.toTypedArray()
+        val n = pendingTrees.size
+        MaterialAlertDialogBuilder(this)
+            .setTitle(if (n == 1) "Nahrať zložku" else "Nahrať $n ${if (n in 2..4) "zložky" else "zložiek"}")
+            .setItems(names) { _, i ->
+                // ťuknutím na zložku ju zo zoznamu odoberieš
+                pendingTrees.removeAt(i)
+                if (pendingTrees.isNotEmpty()) showFolderQueue()
+            }
+            .setPositiveButton("Nahrať") { _, _ ->
+                val list = pendingTrees.toList(); pendingTrees.clear()
+                list.forEach { UploadService.enqueueTree(applicationContext, uploadTarget, it) }
+                Toast.makeText(this, (if (list.size == 1) "Zložka sa nahráva" else "${list.size} zložky sa nahrávajú") + " na pozadí – priebeh je v notifikácii. Aplikáciu môžeš zavrieť.", Toast.LENGTH_LONG).show()
+            }
+            .setNeutralButton("Pridať ďalšiu") { _, _ ->
+                try { pickFolder.launch(null) } catch (e: Exception) { Toast.makeText(this, "Výber zložky nie je dostupný", Toast.LENGTH_LONG).show() }
+            }
+            .setNegativeButton("Zrušiť") { _, _ -> pendingTrees.clear() }
+            .setCancelable(false)
+            .show()
     }
     private var cameraUri: Uri? = null
 
@@ -611,6 +639,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     "upload-folder" -> {
                         uploadTarget = uri.getQueryParameter("folder")?.toIntOrNull() ?: 0
+                        pendingTrees.clear()
                         Toast.makeText(this, "Vyber zložku a ťukni na „Použiť túto zložku“", Toast.LENGTH_LONG).show()
                         try { pickFolder.launch(null) } catch (e: Exception) { Toast.makeText(this, "Výber zložky nie je dostupný", Toast.LENGTH_LONG).show() }
                     }

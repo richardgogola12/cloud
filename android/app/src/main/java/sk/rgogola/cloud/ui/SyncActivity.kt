@@ -378,9 +378,11 @@ class SyncActivity : AppCompatActivity() {
 
     private fun pickRemote(uri: Uri, localName: String, folders: List<RemoteFolder>) {
         val newOpt = RemoteFolder(-1, "＋ Nová zložka „$localName“ v Môj disk", false)
-        val all = listOf(newOpt) + folders
+        val customOpt = RemoteFolder(-2, "＋ Nová zložka s vlastným názvom…", false)
+        var all = listOf(newOpt, customOpt) + folders
         var shown = all
         var selected: RemoteFolder? = newOpt
+        var lastReal: RemoteFolder? = null
         val db2 = DialogPickFolderBinding.inflate(layoutInflater)
         db2.pickInfo.text = "Súbory zo zložky „$localName“ v telefóne sa budú nahrávať do:"
         val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_single_choice, shown.map { it.path }.toMutableList())
@@ -388,13 +390,44 @@ class SyncActivity : AppCompatActivity() {
         db2.list.setItemChecked(0, true)
         db2.delay.setLabelFormatter { v -> "${v.toInt()} s" }
         db2.delay.addOnChangeListener { _, v, _ -> db2.delayLabel.text = "Nahrať až po ${v.toInt()} s" }
-        db2.list.setOnItemClickListener { _, _, pos, _ -> selected = shown[pos] }
+        db2.list.setOnItemClickListener { _, _, pos, _ ->
+            val f = shown[pos]
+            if (f.id != -2) { selected = f; if (f.id >= 0) lastReal = f; return@setOnItemClickListener }
+            // vlastná nová zložka – v práve vybranej zložke (alebo v Môj disk)
+            val parent = lastReal ?: folders.firstOrNull { it.id == 0 } ?: RemoteFolder(0, "Môj disk", false)
+            val input = com.google.android.material.textfield.TextInputEditText(this).apply { setText(localName); setSelectAllOnFocus(true) }
+            val wrap = android.widget.FrameLayout(this).apply { setPadding(56, 16, 56, 0); addView(input) }
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Nová zložka v „${parent.path.substringAfterLast(" / ")}“")
+                .setView(wrap)
+                .setPositiveButton("Vytvoriť") { _, _ ->
+                    val name = input.text?.toString()?.trim().orEmpty()
+                    if (name.isEmpty()) return@setPositiveButton
+                    lifecycleScope.launch {
+                        val r = withContext(Dispatchers.IO) { runCatching { Api(prefs).mkdir(parent.id, name) } }
+                        r.onFailure { Toast.makeText(this@SyncActivity, "Chyba: ${it.message}", Toast.LENGTH_LONG).show() }
+                        r.onSuccess { id ->
+                            val nf = RemoteFolder(id, (if (parent.id == 0) "Môj disk" else parent.path) + " / " + name, false)
+                            all = listOf(newOpt, customOpt, nf) + all.drop(2)
+                            shown = all; selected = nf; lastReal = nf
+                            db2.search.setText("")
+                            adapter.clear(); adapter.addAll(shown.map { it.path })
+                            db2.list.clearChoices(); db2.list.setItemChecked(2, true); db2.list.setSelection(2)
+                        }
+                    }
+                }
+                .setNegativeButton("Zrušiť") { _, _ ->
+                    val idx = shown.indexOf(selected)
+                    db2.list.clearChoices(); if (idx >= 0) db2.list.setItemChecked(idx, true)
+                }
+                .show()
+        }
         db2.search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, c: Int, d: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 val q = s?.toString()?.trim().orEmpty()
-                shown = if (q.isEmpty()) all else all.filter { it.id == -1 || it.path.contains(q, ignoreCase = true) }
+                shown = if (q.isEmpty()) all else all.filter { it.id < 0 || it.path.contains(q, ignoreCase = true) }
                 adapter.clear(); adapter.addAll(shown.map { it.path })
                 val idx = shown.indexOf(selected)
                 db2.list.clearChoices()

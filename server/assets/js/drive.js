@@ -1125,21 +1125,60 @@
     bootstrap.Modal.getOrCreateInstance($('#infoModal')).show();
   }
 
-  // presun / kópia – Select2
+  // výber cieľovej zložky (presun, kópia, nahratie) – Select2 + „Nová zložka“ priamo v dialógu
+  const folderSel = {}; // id selectu → { modal, exclude }
+  async function fillFolders(selId, modalId, selected, exclude) {
+    folderSel[selId] = { modal: modalId, exclude: exclude || [] };
+    const r = await api('api.php?action=folders', { exclude: exclude || [] });
+    if (!r.ok) { toast(r.error, 'danger'); return false; }
+    const $sel = jQuery('#' + selId);
+    if ($sel.data('select2')) $sel.select2('destroy');
+    $sel.empty();
+    r.results.forEach(o => { const opt = new Option(o.text, o.id, false, o.id === selected); opt.dataset.shared = o.shared ? 1 : ''; $sel.append(opt); });
+    $sel.select2({ theme: 'bootstrap-5', width: '100%', dropdownParent: jQuery('#' + modalId), placeholder: 'Vyber zložku',
+      templateResult: (o) => o.id === undefined ? o.text : jQuery('<span><i class="bi ' + (o.id == 0 ? 'bi-hdd-stack' : o.element?.dataset.shared ? 'bi-folder-symlink-fill ic-folder' : 'bi-folder-fill ic-folder') + ' me-2"></i>' + esc(o.text) + '</span>') });
+    return true;
+  }
+  // „Nová“ pri výbere zložky: riadok s názvom pod výberom, zložka sa vytvorí vo vybranej zložke a hneď sa vyberie
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-newfolder]'); if (!b) return;
+    const selId = b.dataset.newfolder, wrap = b.parentElement;
+    let row = wrap.nextElementSibling;
+    if (!row || !row.classList.contains('nf-row')) {
+      row = document.createElement('div');
+      row.className = 'nf-row input-group mt-2';
+      row.innerHTML = '<input class="form-control" maxlength="200" placeholder="Názov novej zložky"><button type="button" class="btn btn-primary">Vytvoriť</button><button type="button" class="btn btn-light" title="Zrušiť"><i class="bi bi-x-lg"></i></button>';
+      wrap.after(row);
+      const inp = row.querySelector('input');
+      const create = async () => {
+        const name = inp.value.trim(); if (!name) return inp.focus();
+        const parent = +($('#' + selId).value || 0);
+        row.querySelector('.btn-primary').disabled = true;
+        const r = await api('api.php?action=mkdir', { parent, name });
+        row.querySelector('.btn-primary').disabled = false;
+        if (!r.ok) return toast(r.error, 'danger');
+        const ctx = folderSel[selId] || {};
+        await fillFolders(selId, ctx.modal, r.id, ctx.exclude);
+        row.remove();
+        toast('Zložka „' + name + '“ vytvorená', 'success');
+        if (state.view === 'folder' && state.folder === parent) load(true);
+      };
+      row.querySelector('.btn-primary').onclick = create;
+      row.querySelector('.btn-light').onclick = () => row.remove();
+      inp.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); create(); } if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); row.remove(); } };
+    }
+    row.querySelector('input').focus();
+  });
+
+  // presun / kópia
   let moveCtx = null;
   async function moveDialog(items, mode) {
     if (mode === 'copy' && items.some(i => i.type === 'd')) { toast('Kopírovať sa dajú iba súbory.', 'warning'); items = items.filter(i => i.type === 'f'); if (!items.length) return; }
     moveCtx = { items, mode };
     $('#moveTitle').textContent = (mode === 'copy' ? 'Kopírovať ' : 'Presunúť ') + whatTxt(items);
     $('#moveOk').textContent = mode === 'copy' ? 'Kopírovať' : 'Presunúť';
-    const r = await api('api.php?action=folders', { exclude: mode === 'move' ? items.filter(i => i.type === 'd').map(i => i.id) : [] });
-    if (!r.ok) return toast(r.error, 'danger');
-    const $sel = jQuery('#moveTarget');
-    if ($sel.data('select2')) $sel.select2('destroy');
-    $sel.empty();
-    r.results.forEach(o => { const opt = new Option(o.text, o.id, false, o.id === (state.folder || 0)); opt.dataset.shared = o.shared ? 1 : ''; $sel.append(opt); });
-    $sel.select2({ theme: 'bootstrap-5', width: '100%', dropdownParent: jQuery('#moveModal'), placeholder: 'Vyber zložku',
-      templateResult: (o) => o.id === undefined ? o.text : jQuery('<span><i class="bi ' + (o.id == 0 ? 'bi-hdd-stack' : o.element?.dataset.shared ? 'bi-folder-symlink-fill ic-folder' : 'bi-folder-fill ic-folder') + ' me-2"></i>' + esc(o.text) + '</span>') });
+    $('#moveModal').querySelectorAll('.nf-row').forEach(r => r.remove());
+    if (!await fillFolders('moveTarget', 'moveModal', state.folder || 0, mode === 'move' ? items.filter(i => i.type === 'd').map(i => i.id) : [])) return;
     bootstrap.Modal.getOrCreateInstance($('#moveModal')).show();
   }
   $('#moveForm').addEventListener('submit', async (e) => {
@@ -2870,7 +2909,53 @@
   const fromInput = (e, rel) => { enqueue([...e.target.files].map(f => ({ file: f, rel: rel ? f.webkitRelativePath : '' }))); e.target.value = ''; };
   $('#fileInput').onchange = (e) => fromInput(e, false);
   $('#cameraInput').onchange = (e) => fromInput(e, false);
-  $('#folderInput').onchange = (e) => fromInput(e, true);
+  // Nahrať zložky: vybraté zložky (a súbory) sa zbierajú v dialógu, kým nedáš Nahrať – dá sa tak nahrať viac zložiek naraz a vybrať cieľ
+  let upPicked = [];
+  $('#folderInput').onchange = (e) => {
+    const files = [...e.target.files]; e.target.value = '';
+    if (!files.length) return;
+    const name = (files[0].webkitRelativePath || '').split('/')[0] || 'Zložka';
+    if (!upPicked.some(g => g.dir && g.name === name && g.files.length === files.length)) upPicked.push({ dir: true, name, files: files.map(f => ({ file: f, rel: f.webkitRelativePath })) });
+    openUpModal();
+  };
+  $('#upFilesInput').onchange = (e) => {
+    const files = [...e.target.files]; e.target.value = '';
+    files.forEach(f => { if (!upPicked.some(g => !g.dir && g.files[0].file === f)) upPicked.push({ dir: false, name: f.name, files: [{ file: f, rel: '' }] }); });
+    if (upPicked.length) openUpModal();
+  };
+  async function openUpModal() {
+    const m = $('#upModal'), shown = m.classList.contains('show');
+    renderUpPicked();
+    if (!shown) {
+      m.querySelectorAll('.nf-row').forEach(r => r.remove());
+      const cur = canEditHere() ? curFolder() : 0;
+      if (!await fillFolders('upTarget', 'upModal', cur, [])) return;
+      bootstrap.Modal.getOrCreateInstance(m).show();
+    }
+  }
+  function renderUpPicked() {
+    const nDirs = upPicked.filter(g => g.dir).length, nFiles = upPicked.reduce((a, g) => a + g.files.length, 0);
+    const size = upPicked.reduce((a, g) => a + g.files.reduce((b, f) => b + f.file.size, 0), 0);
+    $('#upTitle').textContent = nDirs > 1 ? 'Nahrať ' + nDirs + ' zložky' + (upPicked.length > nDirs ? ' a súbory' : '') : nDirs === 1 && upPicked.length === 1 ? 'Nahrať zložku' : 'Nahrať';
+    $('#upPicked').innerHTML = upPicked.map((g, i) => '<div class="list-group-item d-flex align-items-center gap-2"><i class="bi ' + (g.dir ? 'bi-folder-fill ic-folder' : 'bi-file-earmark') + '"></i>'
+      + '<div class="flex-grow-1 min-w-0"><div class="text-truncate fw-semibold">' + esc(g.name) + '</div><div class="small text-body-secondary">' + (g.dir ? g.files.length + ' ' + (g.files.length === 1 ? 'súbor' : g.files.length < 5 ? 'súbory' : 'súborov') + ' · ' : '') + formatBytes(g.files.reduce((b, f) => b + f.file.size, 0)) + '</div></div>'
+      + '<button type="button" class="btn btn-icon btn-sm" data-up-rm="' + i + '" title="Odobrať"><i class="bi bi-x-lg"></i></button></div>').join('')
+      || '<div class="text-body-secondary small">Pridaj zložky alebo súbory.</div>';
+    $('#upGo').textContent = nFiles ? 'Nahrať (' + nFiles + ' ' + (nFiles === 1 ? 'súbor' : nFiles < 5 ? 'súbory' : 'súborov') + ', ' + formatBytes(size) + ')' : 'Nahrať';
+    $('#upGo').disabled = !nFiles;
+    $('#upPicked').querySelectorAll('[data-up-rm]').forEach(b => b.onclick = () => { upPicked.splice(+b.dataset.upRm, 1); renderUpPicked(); });
+  }
+  $('#upAddFolder').onclick = () => $('#folderInput').click();
+  $('#upAddFiles').onclick = () => $('#upFilesInput').click();
+  $('#upModal').addEventListener('hidden.bs.modal', () => { upPicked = []; });
+  $('#upForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const folder = +($('#upTarget').value || 0);
+    const jobs = upPicked.flatMap(g => g.files.map(f => ({ file: f.file, rel: f.rel, folder })));
+    bootstrap.Modal.getInstance($('#upModal')).hide();
+    if (jobs.length) enqueue(jobs);
+    if (folder !== curFolder() && state.view === 'folder') toast('Nahráva sa do vybranej zložky', 'info');
+  });
 
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-action]'); if (!a) return;
