@@ -95,6 +95,9 @@ V mriežke použi ikonu zoradenia vpravo hore. Ktoré stĺpce sa majú ukazovať
   </tbody>
 </table>
 <h3>Výber viacerých položiek</h3>
+<p>Na počítači funguje myš ako v Disku Google či v Prieskumníkovi: <b>klik položku vyberie, dvojklik ju otvorí</b>. Hneď po kliknutí fungujú klávesové skratky
+(<kbd>Delete</kbd>, <kbd>F2</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Enter</kbd>…) – netreba otvárať menu pravým tlačidlom. Klik na prázdne miesto výber zruší.
+Ak chceš, aby jeden klik otváral, vypni to vo <b>Vzhľad a ovládanie → Klik vyberie, dvojklik otvorí</b>. V mobile ťuknutie otvára ako doteraz.</p>
 <p>Klikni na zaškrtávacie políčko pri položkách (alebo <kbd>Ctrl</kbd>+klik, <kbd>Shift</kbd>+klik pre rozsah, <kbd>Ctrl</kbd>+<kbd>A</kbd> pre všetko).
 Hore sa objaví modrý panel s akciami pre všetky vybrané položky naraz: štítky, stiahnuť, presunúť, hviezdička, zmazať.
 Na počítači môžeš <b>ťahať myšou na prázdnom mieste</b> vedľa položiek – vznikne obdĺžnik a všetko, čoho sa dotkne, sa označí
@@ -642,6 +645,7 @@ Prihlásenie je uložené šifrovane pre tvoj účet vo Windows.</p>
     <tr><td>Hustota zobrazenia</td><td><b>Kompaktná</b> (viac riadkov na obrazovke), <b>Normálna</b>, <b>Vzdušná</b> (väčšie riadky, ľahšie sa trafí prstom).</td></tr>
     <tr><td>Veľkosť náhľadov</td><td>Malé, stredné alebo veľké dlaždice v mriežke a vo Fotkách.</td></tr>
     <tr><td>Animácie</td><td>Jemné nabehnutie položiek a okien. Vypni, ak chceš všetko okamžite (vypnú sa aj podľa systému, ak máš obmedzené animácie).</td></tr>
+    <tr><td>Klik vyberie, dvojklik otvorí</td><td>Myš ako v Disku Google: klik vyberie (skratky fungujú hneď), dvojklik otvorí. Vypnuté = jeden klik otvorí. Na dotyk to nemá vplyv.</td></tr>
     <tr><td>Spodná lišta</td><td>Na mobile Môj disk, Nedávne, Fotky a Zdieľané vždy dole po ruke.</td></tr>
     <tr><td>Potiahnutie riadku</td><td>Na mobile riadok v zozname potiahni doľava = do koša, doprava = hviezdička.</td></tr>
   </tbody>

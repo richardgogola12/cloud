@@ -83,6 +83,9 @@ jobs:
           php tests/help-demo.php
           cd tests && node help-shots.mjs
 
+      - name: Ovládanie myšou a klávesové skratky
+        run: cd tests && node ui-select.mjs
+
       - name: Uloženie snímok
         if: always()
         uses: actions/upload-artifact@v6

@@ -365,6 +365,8 @@ window.Cloud = (function () {
       + '<div class="ui-label">Hustota zobrazenia</div><div class="ui-opts">' + opt('density', 'compact', 'Kompaktná', 'bi-list') + opt('density', 'normal', 'Normálna', 'bi-list-ul') + opt('density', 'comfy', 'Vzdušná', 'bi-view-list') + '</div>'
       + '<div class="ui-label">Veľkosť náhľadov v mriežke</div><div class="ui-opts">' + opt('thumbs', 's', 'Malé', 'bi-grid-3x3-gap') + opt('thumbs', 'm', 'Stredné', 'bi-grid') + opt('thumbs', 'l', 'Veľké', 'bi-grid-1x2') + '</div>'
       + '<div class="ui-label">Animácie</div><div class="ui-opts">' + opt('anim', 'auto', 'Zapnuté', 'bi-magic') + opt('anim', 'off', 'Vypnuté', 'bi-slash-circle') + '</div>'
+      + '<div class="ui-label">Myš</div>'
+      + sw('dblopen', 'Klik vyberie, dvojklik otvorí', 'Ako v Disku Google a Prieskumníkovi – skratky (Delete, F2, Ctrl+C…) potom fungujú hneď po kliknutí. Vypnuté = jeden klik otvorí.', true)
       + '<div class="ui-label">Mobil</div>'
       + sw('bnav', 'Spodná lišta', 'Môj disk, Nedávne, Fotky a Zdieľané vždy po ruke', true)
       + sw('swipe', 'Potiahnutie riadku v zozname', 'Doľava = do koša, doprava = hviezdička', true)
@@ -381,7 +383,7 @@ window.Cloud = (function () {
     el.addEventListener('click', (e) => {
       const a = e.target.closest('[data-acc]');
       if (a) { CloudUI.set('accent', a.dataset.acc === 'blue' ? null : a.dataset.acc); el.querySelectorAll('.ui-acc').forEach(x => x.classList.toggle('on', x === a)); CloudUI.apply(); }
-      if (e.target.closest('[data-ui-reset]')) { ['theme', 'accent', 'density', 'thumbs', 'anim', 'bnav', 'swipe'].forEach(k => CloudUI.set(k, null)); CloudUI.apply(); bootstrap.Modal.getInstance(el).hide(); toast('Vzhľad je nastavený na predvolený.', 'success'); }
+      if (e.target.closest('[data-ui-reset]')) { ['theme', 'accent', 'density', 'thumbs', 'anim', 'bnav', 'swipe', 'dblopen'].forEach(k => CloudUI.set(k, null)); CloudUI.apply(); bootstrap.Modal.getInstance(el).hide(); toast('Vzhľad je nastavený na predvolený.', 'success'); }
     });
     el.addEventListener('hidden.bs.modal', () => { el.remove(); CloudUI.flush(); });
     bootstrap.Modal.getOrCreateInstance(el).show();

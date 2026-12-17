@@ -1890,7 +1890,27 @@
       if (ctx.classList.contains('show') && ctxItems[0] === it) return hideCtx();
       showCtx(items, r.right - 220, r.bottom + 4); return;
     }
+    // myš (ako Disk Google / Prieskumník): klik vyberie, Ctrl+klik pridá, Shift+klik rozsah, dvojklik otvorí – skratky tak fungujú bez menu
+    if (mouseSelect() && !e.target.classList.contains('item-check')) {
+      if (e.detail > 1) return; // druhý klik dvojkliku rieši dblclick
+      if (e.shiftKey) { setCursor(k, true); return; }
+      if (e.ctrlKey || e.metaKey) { toggleSel(k); anchor = k; cursor = k; markCursor(k); return; }
+      setCursor(k, false);
+      return;
+    }
     if (e.target.classList.contains('item-check') || e.ctrlKey || e.metaKey || e.shiftKey || state.sel.size > 0) { toggleSel(k); return; }
+    open(it);
+  });
+  // posledné ukazovacie zariadenie: myš vyberá, dotyk / pero otvára jedným ťuknutím
+  let lastPtr = 'mouse';
+  itemsBox.addEventListener('pointerdown', (e) => { lastPtr = e.pointerType || 'mouse'; }, true);
+  const mouseSelect = () => lastPtr === 'mouse' && !(window.CloudUI && CloudUI.get('dblopen', true) === false) && !document.body.classList.contains('drag-select');
+  const markCursor = (k) => itemEls().forEach(el => el.classList.toggle('kb-cursor', el.dataset.key === k));
+  itemsBox.addEventListener('dblclick', (e) => {
+    const el = e.target.closest('.item'); if (!el || e.target.closest('.item-menu, .item-check')) return;
+    if (!mouseSelect()) return;
+    const it = byKey(el.dataset.key); if (!it) return;
+    window.getSelection()?.removeAllRanges();
     open(it);
   });
   itemsBox.addEventListener('contextmenu', (e) => {
@@ -2005,6 +2025,9 @@
       document.body.classList.remove('lasso-on');
       lassoEnded = Date.now();
       const ks = [...state.sel]; if (ks.length) { anchor = ks[0]; cursor = ks[ks.length - 1]; }
+    } else if (!lasso.add && state.sel.size && !(window.CloudUI && CloudUI.get('dblopen', true) === false)) {
+      // klik myšou na prázdne miesto zruší výber (ako v Prieskumníkovi)
+      state.sel.clear(); cursor = null; $$('.kb-cursor').forEach(x => x.classList.remove('kb-cursor')); updateSel();
     }
     lasso = null;
   });
