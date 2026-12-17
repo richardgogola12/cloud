@@ -24,6 +24,7 @@ const modalOpen = (p) => p.evaluate(() => !!document.querySelector('.modal.show'
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await login(p);
   for (const layout of ['list', 'grid']) {
+    await p.keyboard.press('Escape'); await wait(p, 200);
     const b = p.locator(`[data-view="${layout}"]`); if (await b.isVisible()) { await b.click(); await wait(p, 700); }
     const files = p.locator('#items [data-key^="f:"]');
     const n = await files.count();
@@ -38,15 +39,17 @@ const modalOpen = (p) => p.evaluate(() => !!document.querySelector('.modal.show'
     ok(await p.evaluate(() => /Skopírované/.test(document.body.innerText)), `${layout}: Ctrl+C po kliknutí`);
     await files.nth(1).click({ modifiers: ['Control'] }); await wait(p, 300);
     ok((await selCount(p)) === 2, `${layout}: Ctrl+klik pridá`);
+    await files.nth(0).click(); await wait(p, 200);
     await files.nth(2).click({ modifiers: ['Shift'] }); await wait(p, 300);
-    ok((await selCount(p)) >= 3, `${layout}: Shift+klik rozsah (${await selCount(p)})`);
+    ok((await selCount(p)) === 3, `${layout}: Shift+klik rozsah (${await selCount(p)})`);
     await files.nth(1).click(); await wait(p, 300);
     ok((await selCount(p)) === 1, `${layout}: obyčajný klik nahradí výber`);
     await p.keyboard.press('Escape'); await wait(p, 300);
     ok((await selCount(p)) === 0, `${layout}: Esc zruší výber`);
     await files.nth(0).click(); await wait(p, 300);
     const box = await p.locator('.app-main').boundingBox();
-    await p.mouse.click(box.x + box.width - 30, box.y + box.height - 30); await wait(p, 300);
+    await p.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));
+    await p.mouse.click(box.x + 120, box.y + box.height - 80); await wait(p, 300);
     ok((await selCount(p)) === 0, `${layout}: klik na prázdne miesto zruší výber`);
   }
   // dvojklik na súbor otvorí náhľad, na zložku ju otvorí
@@ -61,8 +64,38 @@ const modalOpen = (p) => p.evaluate(() => !!document.querySelector('.modal.show'
   // voľba „jeden klik otvorí“
   await p.evaluate(() => CloudUI.set('dblopen', false)); await p.evaluate(() => { location.hash = '#'; }); await wait(p, 1000);
   if (await folder.count()) { const h1 = await p.evaluate(() => location.hash); await p.locator('#items [data-key^="d:"]').first().click(); await wait(p, 1000); ok((await p.evaluate(() => location.hash)) !== h1, 'vypnutá voľba: jeden klik otvorí zložku'); }
-  await p.evaluate(() => CloudUI.set('dblopen', null)); await wait(p, 600);
+  await p.evaluate(() => CloudUI.set('dblopen', null, true)); await wait(p, 1200);
   ok(errs.length === 0, 'počítač: bez chýb JavaScriptu ' + errs.join(' | '));
+  await ctx.close();
+}
+{
+  // panel Podrobnosti (ako v Disku Google) a posúvanie ľavého menu na nízkom monitore
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 600 }, locale: 'sk-SK' });
+  const p = await ctx.newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await login(p);
+  await p.evaluate(() => { location.hash = '#'; }); await wait(p, 900);
+  const sb = await p.evaluate(() => { const ob = document.querySelector('#sidebar .offcanvas-body'); ob.scrollTop = 1e5; const l = [...ob.querySelectorAll('a,button')].filter(e => e.offsetParent).pop().getBoundingClientRect(); return { sh: ob.scrollHeight, ch: ob.clientHeight, st: ob.scrollTop, bottom: l.bottom, ih: innerHeight }; });
+  ok(sb.ch < sb.sh ? sb.st > 0 && sb.bottom <= sb.ih : true, `ľavé menu sa dá posunúť až na koniec (${JSON.stringify(sb)})`);
+  const panel = () => p.evaluate(() => { const el = document.getElementById('infoPanel'); return el.hidden ? null : document.getElementById('ipTitle').textContent.trim(); });
+  await p.locator('#items [data-key^="f:"]').first().click(); await wait(p, 300);
+  const name = await p.locator('#items [data-key^="f:"]').first().evaluate(e => e.querySelector('.name, .item-name, [data-name]')?.textContent.trim() || '');
+  await p.keyboard.press('i'); await wait(p, 1200);
+  const t1 = await panel();
+  ok(t1 && (!name || name.includes(t1) || t1.includes(name.slice(0, 8))), `kláves I otvorí panel Podrobnosti (${t1})`);
+  ok(await p.evaluate(() => !!document.querySelector('#ipBody .ip-preview') && /Kto má prístup/.test(document.getElementById('ipBody').textContent) && /Umiestnenie/.test(document.getElementById('ipBody').textContent)), 'panel: náhľad/ikona, prístup a umiestnenie');
+  await p.locator('#items [data-key^="d:"]').first().click(); await wait(p, 1200);
+  ok(await p.evaluate(() => /Podrobnosti zložky/.test(document.getElementById('ipBody').textContent)), 'panel sa prepne na označenú zložku');
+  await p.click('[data-ip-tab="a"]'); await wait(p, 1200);
+  ok(await p.evaluate(() => !document.getElementById('ipAct').hidden), 'panel: karta Aktivita');
+  await p.click('#ipClose'); await wait(p, 300);
+  ok((await panel()) === null, 'panel sa zavrie krížikom');
+  await p.keyboard.press('Escape'); await wait(p, 300); // zruší výber – inak lištu (i) prekrýva lišta výberu
+  await p.click('#infoToggle'); await wait(p, 1000);
+  ok((await panel()) !== null, 'tlačidlo (i) v hlavičke otvorí panel');
+  await p.click('#infoToggle'); await wait(p, 300);
+  await p.evaluate(() => CloudUI.set('infop', null, true)); await wait(p, 1000);
+  ok(errs.length === 0, 'panel: bez chýb JavaScriptu ' + errs.join(' | '));
   await ctx.close();
 }
 {
@@ -73,6 +106,12 @@ const modalOpen = (p) => p.evaluate(() => !!document.querySelector('.modal.show'
   await p.evaluate(() => { location.hash = '#'; }); await wait(p, 1000);
   const folder = p.locator('#items [data-key^="d:"]').first();
   if (await folder.count()) { const h = await p.evaluate(() => location.hash); await folder.tap(); await wait(p, 1200); ok((await p.evaluate(() => location.hash)) !== h, 'mobil: ťuknutie otvorí zložku ako doteraz'); }
+  // úzky mobil: lišta výberu sa zmestí
+  await p.evaluate(() => { const c = document.querySelectorAll('#items .item-check'); c[c.length - 1].click(); }); await wait(p, 500);
+  ok(await p.evaluate(() => [...document.querySelectorAll('#selBar button')].filter(b => b.offsetParent).every(b => b.getBoundingClientRect().right <= innerWidth)), 'mobil: všetky tlačidlá lišty výberu sú na obrazovke');
+  await p.locator('#selBar [data-sel="info"]').tap(); await wait(p, 1200);
+  ok(await p.evaluate(() => { const r = document.getElementById('infoPanel').getBoundingClientRect(); return !document.getElementById('infoPanel').hidden && r.width >= innerWidth - 1; }), 'mobil: Podrobnosti cez celú obrazovku');
+  await p.locator('#ipClose').tap(); await wait(p, 300);
   ok(errs.length === 0, 'mobil: bez chýb JavaScriptu ' + errs.join(' | '));
   await ctx.close();
 }

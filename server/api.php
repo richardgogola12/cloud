@@ -980,7 +980,23 @@ try {
             $su = q('SELECT COUNT(*) FROM ' . P . 'user_shares WHERE item_type = ? AND item_id = ?', [$type, $id])->fetchColumn();
             $info['Zdieľanie'] = ($sl ? 'verejný odkaz' : 'bez odkazu') . ', ' . $su . ' používateľov';
         }
-        json_out(['ok' => true, 'info' => $info, 'location' => $loc]);
+        // podrobnosti pre bočný panel (ako Disk Google): typ, prístup, umiestnenie, dátumy
+        $own = owner_row($a['owner']);
+        $person = fn($r) => ['name' => $r['name'], 'email' => $r['email'], 'avatar' => avatar_url($r)];
+        $access = ['owner' => $person($own), 'users' => [], 'link' => false, 'you' => $a['perm']];
+        $access['users'] = array_map(fn($r) => $person($r) + ['perm' => $r['permission']], q('SELECT s.permission, u.id, u.name, u.email, u.avatar_key, u.avatar_v FROM ' . P . 'user_shares s JOIN ' . P . 'users u ON u.id = s.target_id WHERE s.item_type = ? AND s.item_id = ? ORDER BY u.name LIMIT 50', [$type, $id])->fetchAll());
+        $access['link'] = (bool)q('SELECT COUNT(*) FROM ' . P . 'shares WHERE item_type = ? AND item_id = ? AND (expires_at IS NULL OR expires_at > NOW())', [$type, $id])->fetchColumn();
+        $detail = [
+            'type' => $type, 'id' => $id, 'name' => $type === 'd' ? $d['name'] : $f['name'],
+            'mime' => $type === 'f' ? $f['mime'] : null,
+            'size' => $type === 'f' ? (int)$f['size'] : (int)$st['s'], 'files' => $type === 'd' ? (int)$st['c'] : null,
+            'created' => $d['created_at'], 'updated' => $d['updated_at'],
+            'taken' => $type === 'f' && $f['taken_at'] ? $f['taken_at'] : null,
+            'versions' => $type === 'f' ? ['count' => (int)$vc['c'], 'size' => (int)$vc['s']] : null,
+            'thumb' => $type === 'f' && (is_thumbable($f['mime']) || video_thumb_missing($f) === false), 'color' => $type === 'd' ? ($d['color'] ?? null) : null,
+            'location' => $loc, 'access' => $access,
+        ];
+        json_out(['ok' => true, 'info' => $info, 'location' => $loc, 'detail' => $detail]);
     }
 
     /* ---------------- textový editor ---------------- */

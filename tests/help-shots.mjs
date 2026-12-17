@@ -22,7 +22,7 @@ async function shot(page, name, fn) {
     console.log('  ✔ ' + name);
   } catch (e) { failed++; console.log('  ✘ ' + name + ': ' + e.message.split('\n')[0]); }
   await page.keyboard.press('Escape').catch(() => {}); await wait(page, 300);
-  await page.evaluate(() => document.querySelectorAll('.modal.show').forEach(m => bootstrap.Modal.getInstance(m)?.hide())).catch(() => {});
+  await page.evaluate(() => { document.querySelectorAll('.modal.show').forEach(m => bootstrap.Modal.getInstance(m)?.hide()); const ip = document.getElementById('infoPanel'); if (ip && !ip.hidden) document.getElementById('ipClose').click(); }).catch(() => {});
   await wait(page, 300);
 }
 const go = async (page, hash, ms = 1300) => { await page.evaluate((h) => { location.hash = h; }, hash); await wait(page, ms); };
@@ -42,7 +42,7 @@ const setLayout = async (page, v) => { const b = page.locator(`[data-view="${v}"
   await shot(page, 'u-novy', async () => { await page.click('.btn-new'); await wait(page, 400); });
   await go(page, '#folder/' + ids.zml);
   await shot(page, 'u-kontext', async () => { await item(page, 'f:' + ids.najom).click({ button: 'right' }); await wait(page, 500); });
-  await shot(page, 'u-info', async () => { await item(page, 'f:' + ids.najom).click({ button: 'right' }); await wait(page, 300); await page.click('[data-ctx="info"]'); await wait(page, 900); });
+  await shot(page, 'u-info', async () => { await item(page, 'f:' + ids.najom).click({ button: 'right' }); await wait(page, 300); await page.click('[data-ctx="info"]'); await wait(page, 1300); });
   await shot(page, 'u-verzie', async () => { await item(page, 'f:' + ids.najom).click({ button: 'right' }); await wait(page, 300); await page.click('[data-ctx="versions"]'); await wait(page, 900); });
   await shot(page, 'u-historia', async () => { await item(page, 'f:' + ids.najom).click({ button: 'right' }); await wait(page, 300); await page.click('[data-ctx="activity"]'); await wait(page, 1000); });
   await go(page, '#');

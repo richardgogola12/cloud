@@ -23,6 +23,7 @@ require __DIR__ . '/inc/views/layout_start.php';
     <button class="btn btn-icon" data-view="list" title="Zoznam (V)"><i class="bi bi-list-ul"></i></button>
     <button class="btn btn-icon" data-view="grid" title="Mriežka (V)"><i class="bi bi-grid-3x3-gap"></i></button>
   </div>
+  <button class="btn btn-icon" id="infoToggle" title="Podrobnosti (I)" aria-pressed="false"><i class="bi bi-info-circle"></i></button>
   <div class="dropdown" id="colsDrop">
     <button class="btn btn-icon" data-bs-toggle="dropdown" data-bs-auto-close="outside" title="Stĺpce v zozname"><i class="bi bi-layout-three-columns"></i></button>
     <div class="dropdown-menu dropdown-menu-end shadow cols-menu" id="colsMenu"></div>
@@ -55,6 +56,7 @@ require __DIR__ . '/inc/views/layout_start.php';
   <span class="fw-semibold me-auto" id="selCount">0 vybraté</span>
   <button class="btn btn-icon" data-sel="restore" data-in="trash" title="Obnoviť"><i class="bi bi-arrow-counterclockwise"></i></button>
   <button class="btn btn-icon text-danger" data-sel="purge" data-in="trash" title="Zmazať natrvalo"><i class="bi bi-x-octagon"></i></button>
+  <button class="btn btn-icon" data-sel="info" data-not="trash" title="Podrobnosti (I)"><i class="bi bi-info-circle"></i></button>
   <button class="btn btn-icon" data-sel="tags" data-not="trash" title="Štítky a farba"><i class="bi bi-tags"></i></button>
   <button class="btn btn-icon" data-sel="download" data-not="trash" title="Stiahnuť"><i class="bi bi-download"></i></button>
   <button class="btn btn-icon" data-sel="move" data-not="trash" data-perm="edit" title="Presunúť"><i class="bi bi-folder-symlink"></i></button>
@@ -207,14 +209,12 @@ require __DIR__ . '/inc/views/layout_start.php';
 </div>
 
 <!-- informácie -->
-<div class="modal fade" id="infoModal" tabindex="-1">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content">
-      <div class="modal-header border-0"><h5 class="modal-title"><i class="bi bi-info-circle me-2"></i>Informácie</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-      <div class="modal-body"><dl class="row mb-0" id="infoBody"></dl><div id="infoAct" class="info-act"></div></div>
-    </div>
-  </div>
-</div>
+<aside class="info-panel" id="infoPanel" aria-label="Podrobnosti" hidden>
+  <div class="ip-head"><span class="ip-ico" id="ipIco"><i class="bi bi-info-circle"></i></span><div class="ip-title" id="ipTitle">Podrobnosti</div><button class="btn btn-icon" id="ipClose" title="Zavrieť (Esc)"><i class="bi bi-x-lg"></i></button></div>
+  <div class="ip-tabs" role="tablist"><button class="on" data-ip-tab="d" role="tab">Podrobnosti</button><button data-ip-tab="a" role="tab">Aktivita</button></div>
+  <div class="ip-body" id="ipBody"></div>
+  <div class="ip-body info-act" id="ipAct" hidden></div>
+</aside>
 <!-- zdieľanie -->
 <div class="modal fade" id="shareModal" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered modal-lg">

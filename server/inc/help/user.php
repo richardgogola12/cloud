@@ -19,12 +19,12 @@ Ak si zabudol heslo, použi <b>Zabudnuté heslo</b> – príde ti odkaz na nasta
 <h3>Ako vyzerá obrazovka</h3>
 <?= fig('u-disk', 'Hlavná obrazovka: vľavo menu, hore hľadanie, uprostred tvoje zložky a súbory.') ?>
 <ol class="steps">
-  <li><b>Menu vľavo</b> – tlačidlo <b>+ Nový</b>, sekcie Môj disk, Nedávne, S hviezdičkou, Fotky, Aktivita, zdieľanie, Duplicitné súbory, Kôš, štítky, nastavenia a Pomoc. Dole vidíš, koľko miesta ti ostáva.</li>
+  <li><b>Menu vľavo</b> – tlačidlo <b>+ Nový</b>, sekcie Môj disk, Nedávne, S hviezdičkou, Fotky, Aktivita, zdieľanie, Duplicitné súbory, Kôš, štítky, nastavenia a Pomoc. Dole vidíš, koľko miesta ti ostáva. Na nižšom monitore (alebo pri zväčšenom písme) sa menu <b>posúva samo</b> – kolieskom myši nad ním alebo jeho posuvníkom sa dostaneš až k štítkom a k miestu.</li>
   <li><b>Hľadanie</b> – pole <i>Hľadať v disku</i> s návrhmi a filtrami (kapitola <a href="#hladanie">Vyhľadávanie</a>).</li>
   <li><b>Zvonček</b> – upozornenia (niekto s tebou zdieľal, dochádza miesto, nové prihlásenie…).</li>
   <li><b>Mesiac</b> – prepína svetlý a tmavý vzhľad. Viac možností (farba, hustota, veľkosť náhľadov…) je v <b>avatar → Vzhľad a ovládanie</b> (kapitola <a href="#vzhlad">Vzhľad a ovládanie</a>).</li>
   <li><b>Tvoj avatar</b> – účet, prepínanie medzi účtami, odhlásenie.</li>
-  <li><b>Prepínač zobrazenia</b> vpravo nad zoznamom – <i>zoznam</i> alebo <i>mriežka</i> a zoradenie.</li>
+  <li><b>Prepínač zobrazenia</b> vpravo nad zoznamom – <i>zoznam</i> alebo <i>mriežka</i>, tlačidlo <i class="bi bi-info-circle"></i> <b>Podrobnosti</b> (panel vpravo, pozri <a href="#podrobnosti">Podrobnosti</a>) a zoradenie.</li>
 </ol>
 <?= fig('u-tmavy', 'Tmavý režim – prepneš ho ikonou mesiaca vpravo hore.') ?>
 
@@ -86,7 +86,7 @@ V mriežke použi ikonu zoradenia vpravo hore. Ktoré stĺpce sa majú ukazovať
     <tr><td>Presunúť / Vytvoriť kópiu</td><td>Presunie položku do inej zložky (výber v strome zložiek) alebo vytvorí jej kópiu. Tlačidlom <b>Nová</b> vedľa výberu vytvoríš novú zložku vo vybranej zložke – hneď sa vyberie.</td></tr>
     <tr><td>Pridať / odstrániť hviezdičku</td><td>Položka sa objaví v sekcii S hviezdičkou (<kbd>S</kbd>).</td></tr>
     <tr><td>Verzie</td><td>Staršie verzie súboru – stiahnuť, obnoviť, zmazať.</td></tr>
-    <tr><td>Informácie</td><td>Veľkosť, typ, umiestnenie, vlastník, dátumy, zdieľanie (<kbd>I</kbd>).</td></tr>
+    <tr><td>Informácie</td><td>Otvorí vpravo panel <b>Podrobnosti</b> – typ, veľkosť, umiestnenie, vlastník, dátumy, kto má prístup, aktivita (<kbd>I</kbd>).</td></tr>
     <tr><td>Aktivita</td><td>História zmien – kto a kedy čo s položkou robil (<kbd>H</kbd>).</td></tr>
     <tr><td>Vrátiť do stavu k…</td><td>Obnoví obsah zložky k zvolenému dátumu a času.</td></tr>
     <tr><td>Zamknúť heslom…</td><td>Zložka sa otvorí až po zadaní hesla.</td></tr>
@@ -97,7 +97,8 @@ V mriežke použi ikonu zoradenia vpravo hore. Ktoré stĺpce sa majú ukazovať
 <h3>Výber viacerých položiek</h3>
 <p>Na počítači funguje myš ako v Disku Google či v Prieskumníkovi: <b>klik položku vyberie, dvojklik ju otvorí</b>. Hneď po kliknutí fungujú klávesové skratky
 (<kbd>Delete</kbd>, <kbd>F2</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Enter</kbd>…) – netreba otvárať menu pravým tlačidlom. Klik na prázdne miesto výber zruší.
-Ak chceš, aby jeden klik otváral, vypni to vo <b>Vzhľad a ovládanie → Klik vyberie, dvojklik otvorí</b>. V mobile ťuknutie otvára ako doteraz.</p>
+Ak chceš, aby jeden klik otváral, vypni to vo <b>Vzhľad a ovládanie → Klik vyberie, dvojklik otvorí</b>. V mobile ťuknutie otvára ako doteraz.
+V úzkom mobile ukazuje lišta výberu len počet označených a ak sa tlačidlá nezmestia, dá sa posunúť prstom do strany.</p>
 <p>Klikni na zaškrtávacie políčko pri položkách (alebo <kbd>Ctrl</kbd>+klik, <kbd>Shift</kbd>+klik pre rozsah, <kbd>Ctrl</kbd>+<kbd>A</kbd> pre všetko).
 Hore sa objaví modrý panel s akciami pre všetky vybrané položky naraz: štítky, stiahnuť, presunúť, hviezdička, zmazať.
 Na počítači môžeš <b>ťahať myšou na prázdnom mieste</b> vedľa položiek – vznikne obdĺžnik a všetko, čoho sa dotkne, sa označí
@@ -117,8 +118,20 @@ Jednotlivý súbor z archívu stiahneš ikonou <i class="bi bi-download"></i> be
 <p>Rozbaliť aj zbaliť sa dá aj v ponuke súboru. Archív s heslom sa dá prezrieť, ale nie rozbaliť – stiahni ho a otvor v počítači.
 Názvy zo starších ZIP z Windows (s diakritikou) sa zobrazia správne. Systémové súbory (<i>__MACOSX</i>, <i>.DS_Store</i>, <i>Thumbs.db</i>) sa vynechajú.</p>
 
-<h3>Informácie o súbore</h3>
-<?= fig('u-info', 'Okno Informácie: všetky údaje o súbore na jednom mieste.') ?>
+<h3 id="podrobnosti">Podrobnosti (informácie o súbore)</h3>
+<?= fig('u-info', 'Panel Podrobnosti vpravo – ako v Disku Google.') ?>
+<p>Panel <b>Podrobnosti</b> sa otvára vpravo vedľa zoznamu, podobne ako v Disku Google. Otvoríš ho tlačidlom <i class="bi bi-info-circle"></i> v hlavičke disku,
+v lište výberu, v ponuke položky (<b>Informácie</b>) alebo klávesom <kbd>I</kbd>. Kým je otvorený, ukazuje vždy práve <b>označenú položku</b> –
+stačí klikať v zozname. Ak nie je nič označené, ukáže aktuálnu zložku, pri viacerých označených ich počet a spoločnú veľkosť.</p>
+<ul>
+  <li><b>Hore</b> ikona podľa typu (zložka, PDF, Word, Excel, fotka…) a názov; fotky a videá majú náhľad.</li>
+  <li><b>Kto má prístup</b> – ikonky ľudí, s ktorými je položka zdieľaná, či má verejný odkaz, a tlačidlo <b>Spravovať prístup</b>.</li>
+  <li><b>Podrobnosti súboru / zložky</b> – typ, veľkosť (pri zložke aj počet súborov), umiestnenie (klikom naň prejdeš do zložky), vlastník,
+      tvoje oprávnenie, kedy bola upravená a vytvorená, kedy bola fotka odfotená a staršie verzie.</li>
+  <li><b>Aktivita</b> – druhá karta: história zmien položky.</li>
+</ul>
+<p>Na širokom monitore panel odsunie zoznam a ostane otvorený aj po obnovení stránky; na užšom sa zobrazí nad zoznamom a v mobile aj v aplikácii
+cez celú obrazovku. Zavrieš ho krížikom, klávesom <kbd>Esc</kbd> alebo znova klávesom <kbd>I</kbd>.</p>
 <h3>Náhľad</h3>
 <?= fig('u-nahlad', 'Náhľad fotky. Šípkami listuješ, medzerníkom spustíš prezentáciu.') ?>
 <p>Dvojklikom (v mobile ťuknutím) otvoríš náhľad. Obrázky a fotky, videá (aj posúvanie v nich), hudba, PDF a textové súbory sa

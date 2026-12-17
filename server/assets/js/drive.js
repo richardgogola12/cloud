@@ -339,6 +339,7 @@
 
   let lastViewKey = null, animT = null;
   function render() {
+    if (typeof ipRefresh === 'function') ipRefresh();
     renderCrumbs();
     renderSearchChips();
     $('#relockBtn').classList.toggle('d-none', !(state.view === 'folder' && state.lockHere));
@@ -741,6 +742,7 @@
 
   /* ---------------- výber ---------------- */
   function updateSel() {
+    if (typeof ipRefresh === 'function') ipRefresh();
     $$('#items .item').forEach(el => {
       const on = state.sel.has(el.dataset.key);
       el.classList.toggle('selected', on);
@@ -755,7 +757,7 @@
     }
     sb.classList.toggle('d-none', n === 0);
     document.body.classList.toggle('has-selection', n > 0);
-    $('#selCount').textContent = n + (n === 1 ? ' vybratá' : n < 5 ? ' vybraté' : ' vybratých');
+    $('#selCount').innerHTML = n + '<span class="sel-word">' + (n === 1 ? ' vybratá' : n < 5 ? ' vybraté' : ' vybratých') + '</span>';
     const minPerm = items.reduce((m, i) => Math.min(m, PERM[i.perm] || 1), 3);
     $$('#selBar [data-sel]').forEach(b => {
       let show = true;
@@ -1108,22 +1110,115 @@
     location.href = base + 'api.php?action=zip&items=' + encodeURIComponent(keysOf(items).join(','));
     toast('Pripravujem ZIP archív…');
   }
-  async function info(it) {
-    const r = await api('api.php?action=info', { type: it.type, id: it.id });
-    if (!r.ok) return toast(r.error, 'danger');
-    const row = (k, v) => '<dt class="col-5 text-body-secondary fw-normal">' + esc(k) + '</dt><dd class="col-7 text-break">' + v + '</dd>';
-    const rows = Object.entries(r.info).map(([k, v]) => row(k, esc(v)));
-    if (r.location) { // umiestnenie hneď pod názvom – s odkazom do zložky
-      const href = r.location.folder ? '#folder/' + r.location.folder : '#';
-      rows.splice(1, 0, row('Umiestnenie', '<i class="bi bi-folder2 me-1 text-body-secondary"></i>' + esc(r.location.path)
-        + '<br><a href="' + href + '" class="small" data-info-open>Otvoriť zložku</a>'));
-    }
-    $('#infoBody').innerHTML = rows.join('');
-    $('#infoAct').innerHTML = '';
-    loadActivity($('#infoAct'), { type: it.type, id: it.id }, 5, true);
-    $$('#infoBody [data-info-open]').forEach(a => a.addEventListener('click', () => bootstrap.Modal.getInstance($('#infoModal'))?.hide()));
-    bootstrap.Modal.getOrCreateInstance($('#infoModal')).show();
+  /* ---- Podrobnosti: bočný panel vpravo (ako Disk Google) – ukazuje vybranú položku, inak aktuálnu zložku ---- */
+  var ip = { open: false, pinned: null, key: '', tab: 'd', seq: 0, t: 0 };
+  const KIND = [
+    [/^image\//, 'Obrázok'], [/^video\//, 'Video'], [/^audio\//, 'Zvuk'], [/^application\/pdf$/, 'Dokument PDF'],
+    [/(msword|wordprocessingml|opendocument\.text|rtf)/, 'Dokument'], [/(excel|spreadsheetml|opendocument\.spreadsheet|csv)/, 'Tabuľka'],
+    [/(powerpoint|presentationml|opendocument\.presentation)/, 'Prezentácia'], [/(zip|rar|7z|tar|gzip|x-bzip|xz)/, 'Archív'], [/^text\//, 'Text'],
+  ];
+  function kindLabel(d) {
+    if (d.type === 'd') return 'Zložka';
+    const ext = (d.name.split('.').pop() || '').toUpperCase(), m = d.mime || '';
+    const k = (KIND.find(x => x[0].test(m)) || [0, 'Súbor'])[1];
+    return k + (ext && ext.length <= 5 && d.name.includes('.') && !k.toUpperCase().includes(ext) ? ' (' + ext + ')' : '');
   }
+  const ipDate = (s) => { if (!s) return ''; const d = new Date(String(s).replace(' ', 'T')); return isNaN(d) ? s : d.toLocaleString('sk-SK', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  const avatarHtml = (u, cls) => u.avatar ? '<img class="ip-av ' + (cls || '') + '" src="' + esc(u.avatar) + '" alt="" title="' + esc(u.name + ' · ' + u.email) + '">'
+    : '<span class="ip-av ' + (cls || '') + '" title="' + esc(u.name + ' · ' + u.email) + '">' + esc((u.name || u.email || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()) + '</span>';
+  function ipTarget() {
+    if (ip.pinned && state.sel.size === 0) return ip.pinned;
+    ip.pinned = null;
+    if (state.sel.size === 1) { const it = selItems()[0]; return it ? { type: it.type, id: it.id, it } : null; }
+    if (state.sel.size > 1) return { multi: state.sel.size };
+    if (state.view === 'folder' && state.folder) return { type: 'd', id: state.folder };
+    return null;
+  }
+  function ipShow(on) {
+    ip.open = on;
+    $('#infoPanel').hidden = !on;
+    document.body.classList.toggle('info-open', on);
+    $('#infoToggle')?.classList.toggle('active', on);
+    $('#infoToggle')?.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (window.CloudUI) CloudUI.set('infop', on ? true : null);
+    if (on) ipRefresh(true);
+    // na širokom monitore panel zúži zoznam – prepočítať, koľko stĺpcov sa zmestí
+    if (innerWidth >= 1200 && state.items && state.items.length) requestAnimationFrame(() => render());
+  }
+  function ipRefresh(now) {
+    if (!ip || !ip.open) return;
+    clearTimeout(ip.t);
+    ip.t = setTimeout(ipRender, now ? 0 : 120);
+  }
+  async function ipRender() {
+    const t = ipTarget(), seq = ++ip.seq;
+    const body = $('#ipBody'), act = $('#ipAct');
+    const head = (icon, cls, title, style) => { $('#ipIco').innerHTML = '<i class="bi ' + icon + ' ' + (cls || '') + '"' + (style || '') + '></i>'; $('#ipTitle').textContent = title; $('#ipTitle').title = title; };
+    if (!t || t.multi) {
+      ip.key = '';
+      head(t ? 'bi-check2-square' : 'bi-hdd-stack', '', t ? t.multi + (t.multi < 5 ? ' vybraté položky' : ' vybratých položiek') : (state.view === 'folder' ? 'Môj disk' : document.title.split(' – ')[0] || 'Podrobnosti'));
+      const items = t ? selItems() : [];
+      const size = items.reduce((a, i) => a + (i.size || 0), 0);
+      body.innerHTML = '<div class="ip-empty"><div class="ip-big"><i class="bi ' + (t ? 'bi-files' : 'bi-info-circle') + '"></i></div>'
+        + (t ? '<div class="fw-semibold">' + t.multi + ' položiek</div>' + (size ? '<div class="text-body-secondary small">' + formatBytes(size) + ' (súbory)</div>' : '')
+          : '<div class="text-body-secondary">Klikni na súbor alebo zložku a uvidíš jej podrobnosti – typ, veľkosť, umiestnenie, kto má prístup a čo sa s ňou dialo.</div>') + '</div>';
+      act.innerHTML = ''; if (ip.tab === 'a') loadActivity(act, {}, 20, true);
+      return;
+    }
+    const key = t.type + ':' + t.id;
+    if (t.it) { const [ic, cls] = fileIcon(t.it); head(ic, cls, t.it.name, t.it.type === 'd' ? iconStyle(t.it) : ''); }
+    if (key !== ip.key) body.innerHTML = '<div class="ip-loading"><div class="spinner-border spinner-border-sm"></div></div>';
+    ip.key = key;
+    const r = await api('api.php?action=info', { type: t.type, id: t.id });
+    if (seq !== ip.seq) return;
+    if (!r.ok) { body.innerHTML = '<div class="ip-empty text-danger">' + esc(r.error) + '</div>'; return; }
+    const d = r.detail || {}; d.name = d.name || (r.info && r.info['Názov']) || '';
+    const [ic, cls] = fileIcon({ type: d.type, name: d.name, mime: d.mime || '' });
+    head(ic, cls, d.name, d.type === 'd' && safeColor(d.color) ? ' style="color:' + d.color + '"' : '');
+    const big = d.thumb ? '<img src="' + base + 'api.php?action=thumb&id=' + d.id + '&v=' + encodeURIComponent(d.updated || '') + '" alt="" onerror="this.replaceWith(Object.assign(document.createElement(\'i\'),{className:\'bi ' + ic + ' ' + cls + '\'}))">'
+      : '<i class="bi ' + ic + ' ' + cls + '"' + (d.type === 'd' && safeColor(d.color) ? ' style="color:' + d.color + '"' : '') + '></i>';
+    const ac = d.access || { users: [] }, users = ac.users || [];
+    const who = ac.link ? 'Ktokoľvek s odkazom môže zobraziť' : users.length ? 'Zdieľané s ' + users.length + (users.length === 1 ? ' používateľom' : ' používateľmi') : (ac.you === 'owner' ? 'Súkromné – vidíš iba ty' : 'Zdieľané s tebou');
+    const avs = [ac.owner].concat(users).filter(Boolean);
+    const loc = d.location;
+    const row = (k, v) => v === '' || v == null ? '' : '<div class="ip-row"><div class="ip-k">' + esc(k) + '</div><div class="ip-v">' + v + '</div></div>';
+    const permTxt = { owner: 'Vlastník', edit: 'Môžeš upravovať', view: 'Iba na čítanie' };
+    body.innerHTML = '<div class="ip-preview' + (d.thumb ? ' has-img' : '') + '">' + big + '</div>'
+      + '<div class="ip-sec"><div class="ip-h">Kto má prístup</div><div class="ip-avs">' + avs.slice(0, 6).map(u => avatarHtml(u)).join('') + (avs.length > 6 ? '<span class="ip-av ip-more">+' + (avs.length - 6) + '</span>' : '') + '</div>'
+      + '<div class="small text-body-secondary mb-2">' + (ac.link ? '<i class="bi bi-link-45deg me-1"></i>' : users.length ? '<i class="bi bi-people me-1"></i>' : '<i class="bi bi-lock me-1"></i>') + esc(who) + '</div>'
+      + (ac.you === 'owner' ? '<button class="btn btn-outline-primary rounded-pill btn-sm px-3" data-ip-share>Spravovať prístup</button>' : '') + '</div>'
+      + '<div class="ip-sec"><div class="ip-h">' + (d.type === 'd' ? 'Podrobnosti zložky' : 'Podrobnosti súboru') + '</div>'
+      + row('Typ', esc(kindLabel(d)))
+      + row('Veľkosť', d.size != null ? esc(formatBytes(d.size)) + (d.type === 'd' ? ' · ' + d.files + (d.files === 1 ? ' súbor' : d.files < 5 && d.files > 0 ? ' súbory' : ' súborov') : '') : '')
+      + row('Umiestnenie', loc ? '<a class="ip-chip" href="' + (loc.folder ? '#folder/' + loc.folder : '#') + '"><i class="bi bi-folder2"></i><span>' + esc(loc.path) + '</span></a>' : '')
+      + row('Vlastník', ac.owner ? esc(ac.you === 'owner' ? 'ja' : ac.owner.name) : '')
+      + (ac.you !== 'owner' ? row('Tvoje oprávnenie', esc(permTxt[ac.you] || '')) : '')
+      + row('Upravené', esc(ipDate(d.updated)))
+      + row('Vytvorené', esc(ipDate(d.created)))
+      + (d.taken ? row('Odfotené', esc(ipDate(d.taken))) : '')
+      + (d.versions && d.versions.count ? row('Staršie verzie', '<a href="#" data-ip-versions>' + d.versions.count + ' (' + esc(formatBytes(d.versions.size)) + ')</a>') : '')
+      + '</div>';
+    body.querySelector('[data-ip-share]')?.addEventListener('click', () => share(t.it || { type: d.type, id: d.id, name: d.name, perm: ac.you }));
+    body.querySelector('[data-ip-versions]')?.addEventListener('click', (e) => { e.preventDefault(); versions(t.it || { type: 'f', id: d.id, name: d.name, perm: ac.you }); });
+    body.querySelector('.ip-chip')?.addEventListener('click', () => { if (innerWidth < 1200) ipShow(false); });
+    if (ip.tab === 'a') { act.innerHTML = ''; loadActivity(act, { type: d.type, id: d.id }, 20, true); }
+  }
+  // „Informácie“ z menu: otvorí panel s danou položkou
+  function info(it) {
+    ip.pinned = { type: it.type, id: it.id, it };
+    if (!state.sel.has(key(it))) { state.sel.clear(); updateSel(); }
+    ipShow(true);
+  }
+  $('#infoToggle')?.addEventListener('click', () => ipShow(!ip.open));
+  $('#ipClose').addEventListener('click', () => ipShow(false));
+  $$('#infoPanel [data-ip-tab]').forEach(b => b.addEventListener('click', () => {
+    ip.tab = b.dataset.ipTab;
+    $$('#infoPanel [data-ip-tab]').forEach(x => x.classList.toggle('on', x === b));
+    $('#ipBody').hidden = ip.tab !== 'd'; $('#ipAct').hidden = ip.tab !== 'a';
+    ip.key = ''; ipRefresh(true);
+  }));
+  $('#infoPanel').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); ipShow(false); } });
+  if (window.CloudUI && CloudUI.get('infop', false) === true && innerWidth >= 1200) setTimeout(() => ipShow(true), 0);
 
   // výber cieľovej zložky (presun, kópia, nahratie) – Select2 + „Nová zložka“ priamo v dialógu
   const folderSel = {}; // id selectu → { modal, exclude }
@@ -2115,7 +2210,7 @@
     const items = selItems();
     ({ clear: () => { state.sel.clear(); updateSel(); }, download: () => download(items), move: () => moveDialog(items, 'move'),
        copy: () => moveDialog(items, 'copy'), star: () => star(items), delete: () => del(items), restore: () => restore(items), tags: () => tagsDialog(items),
-       purge: () => purge(items), leave: () => leave(items) })[b.dataset.sel]();
+       purge: () => purge(items), leave: () => leave(items), info: () => ipShow(!ip.open) })[b.dataset.sel]();
   });
   /* ---------------- klávesové skratky ---------------- */
   const SHORTCUTS = [
@@ -2262,9 +2357,10 @@
     if (e.shiftKey) return;
     if (low === 'u') { e.preventDefault(); return $('#fileInput').click(); }
     if (low === 'v') { e.preventDefault(); const cl0 = curLayout(); const L0 = isPhotoView() ? (cl0 === 'photos' ? 'grid' : cl0 === 'grid' ? 'list' : 'photos') : (cl0 === 'list' ? 'grid' : 'list'); return setLayout(L0); }
+    if (low === 'i' && !sel.length) { e.preventDefault(); return ipShow(!ip.open); }
     if (!sel.length) return;
     const acts = {
-      f2: () => one && rename(one), n: () => one && rename(one), s: () => star(sel), i: () => one && info(one), '.': () => one && share(one),
+      f2: () => one && rename(one), n: () => one && rename(one), s: () => star(sel), i: () => ipShow(!ip.open), '.': () => one && share(one),
       d: () => download(sel), z: () => moveDialog(sel, 'move'), h: () => one && activityDialog(one),
     };
     const fn = acts[k === 'F2' ? 'f2' : low];

@@ -366,6 +366,7 @@ function ui_clean(array $v): array {
             'anim' => in_array($x, ['on', 'off', 'auto'], true) ? $x : null,
             'swipe' => is_bool($x) ? $x : null,
             'dblopen' => is_bool($x) ? $x : null,
+            'infop' => is_bool($x) ? $x : null,
             'bnav' => is_bool($x) ? $x : null,
             'layout', 'playout' => $str($x, '/^(list|grid|photos)$/'),
             'sort', 'psort' => $str($x, '/^[a-z_]{1,20}$/'),

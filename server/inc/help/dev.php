@@ -171,7 +171,7 @@ odhlásenie zo všetkých zariadení, aktivita a zmazanie používateľa so vše
 <code>{"ok":true,…}</code> alebo <code>{"ok":false,"error":"…"}</code>. Vo frontende <code>Cloud.api(url, data)</code> (rieši aj odomknutie zamknutej zložky a opakovanie).</p>
 <table class="table table-sm">
   <tbody>
-    <tr><td>Zoznamy</td><td><code>list</code> (view: folder, recent, starred, trash, shared, byme, photos, album, tag, search, dupes, activity), <code>folders</code>, <code>info</code>, <code>suggest</code>, <code>search_meta</code></td></tr>
+    <tr><td>Zoznamy</td><td><code>list</code> (view: folder, recent, starred, trash, shared, byme, photos, album, tag, search, dupes, activity), <code>folders</code>, <code>info</code> (pole <code>detail</code> pre panel Podrobnosti: typ, veľkosť, umiestnenie, verzie, <code>access</code> – vlastník, ľudia, odkaz, tvoje oprávnenie), <code>suggest</code>, <code>search_meta</code></td></tr>
     <tr><td>Súbory</td><td><code>mkdir, mkfile, upload_init, upload_chunk, upload_cancel, rename, move, copy, delete, restore, purge, empty_trash, star, text, save_text</code>; GET <code>download, thumb, zip</code></td></tr>
     <tr><td>Verzie a história</td><td><code>versions, version_restore, version_delete, activity, folder_rewind</code></td></tr>
     <tr><td>Zdieľanie</td><td><code>share_get, share_link_save, share_link_delete, user_search, share_user_add, share_user_update, share_user_remove, share_leave</code></td></tr>
@@ -201,7 +201,7 @@ Podporuje PROPFIND, PROPPATCH, HEAD, GET (Range), PUT, MKCOL, MOVE, COPY, DELETE
   <li>Cache zoznamov je <b>iba v pamäti</b> (<code>lcMem</code>), prednačítanie zložiek pri prejdení myšou.</li>
   <li>Rozloženie zoznam/mriežka sa pamätá pre každé miesto (<code>layouts</code>); podzložky dedia.</li>
   <li><b>Nastavenia vzhľadu a ovládania</b> sú v <code>users.prefs.ui</code> (nie v localStorage): <code>theme</code> (light/dark/auto), <code>accent</code>, <code>density</code>,
-    <code>thumbs</code>, <code>anim</code>, <code>bnav</code>, <code>swipe</code>, <code>layout</code>/<code>layouts</code>, <code>sort</code>/<code>dir</code>, <code>psort</code>/<code>pdir</code>/<code>playout</code>,
+    <code>thumbs</code>, <code>anim</code>, <code>bnav</code>, <code>swipe</code>, <code>dblopen</code> (klik vyberie, dvojklik otvorí), <code>infop</code> (panel Podrobnosti otvorený), <code>layout</code>/<code>layouts</code>, <code>sort</code>/<code>dir</code>, <code>psort</code>/<code>pdir</code>/<code>playout</code>,
     <code>colw</code>, <code>side</code>, <code>notif</code>. Server ich čistí v <code>ui_clean()</code> (<code>inc/files.php</code>) a vkladá do stránky ako <code>window.CLOUD_UI</code>
     spolu s atribútmi <code>data-bs-theme</code>, <code>data-accent</code>, <code>data-density</code>, <code>data-thumbs</code>, <code>data-anim</code> na <code>&lt;html&gt;</code> (bez bliknutia).
     V JS <code>CloudUI.get(k, d)</code> / <code>CloudUI.set(k, v)</code> (<code>common.js</code>) – zmeny sa zlučujú a posielajú po 0,8 s cez <code>prefs_save</code> s <code>key=ui</code>
