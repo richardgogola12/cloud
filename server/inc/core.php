@@ -21,6 +21,11 @@ function cfg(string $key, $default = null) { return $GLOBALS['CFG'][$key] ?? $de
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
 header('Referrer-Policy: same-origin');
+// cudzia stránka nemôže Cloud vložiť do rámu (clickjacking), žiadne pluginy, <base> iba vlastný
+header("Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'");
+if (PHP_SAPI !== 'cli' && ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')) {
+    header('Strict-Transport-Security: max-age=15552000'); // prehliadač už nikdy neotvorí web cez nešifrované HTTP
+}
 
 /* ---------- Session izolovaná od ostatných webov na serveri ----------
  * - vlastný názov cookie

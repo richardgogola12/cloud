@@ -710,6 +710,7 @@ Zoznam gest nájdeš aj v aplikácii: avatar → <b>Gestá a skratky</b>.</p>
 <?= h2('bezpecnost', 'bi-shield-check', 'Bezpečnosť a súkromie') ?>
 <ul>
   <li><b>Šifrovanie</b> – ak ho administrátor zapol, súbory sú na disku servera zašifrované (AES-256); bez kľúča ich nikto neprečíta ani pri krádeži disku.</li>
+  <li><b>Test webu</b> – administrátor môže jedným tlačidlom overiť bezpečnosť celého webu (ochranu súborov, prihlásenia, oddelenie používateľov, odolnosť proti útokom) – Administrácia → Test. Tvoje súbory sa pri tom nečítajú ani nemenia.</li>
   <li><b>Žiadne sledovanie</b> – Cloud nepoužíva reklamy, analytiku ani cudzie služby. Okrem tvojho servera komunikuje iba s GitHubom kvôli aktualizáciám.</li>
   <li><b>Nič v zariadení</b> – miniatúry, náhľady, zoznamy ani nastavenia sa neukladajú na disk počítača ani telefónu; aj prerušené nahrávanie si pamätá server.</li>
   <li><b>Silné heslo</b> – používaj dlhé heslo, ktoré nepoužívaš inde, alebo prihlásenie odtlačkom.</li>

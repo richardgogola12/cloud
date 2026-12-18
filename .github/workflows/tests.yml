@@ -86,6 +86,9 @@ jobs:
       - name: Ovládanie myšou a klávesové skratky
         run: cd tests && node ui-select.mjs
 
+      - name: Test webu z administrácie (bezpečnosť a funkcie)
+        run: cd tests && node selftest.mjs
+
       - name: Uloženie snímok
         if: always()
         uses: actions/upload-artifact@v6

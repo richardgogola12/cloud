@@ -176,6 +176,13 @@ const setLayout = async (page, v) => { const b = page.locator(`[data-view="${v}"
   await page.goto(base + 'admin.php?tab=dashboard'); await wait(page, 1200);
   await shot(page, 'a-platforma', async () => { await page.locator('#platformCard').scrollIntoViewIfNeeded(); await page.evaluate(() => scrollBy(0, -80)); });
   await shot(page, 'a-stav', async () => { await page.locator('#healthCard').scrollIntoViewIfNeeded(); await page.evaluate(() => scrollBy(0, -80)); });
+  await page.goto(base + 'admin.php?tab=test'); await wait(page, 1000);
+  await shot(page, 'a-test', async () => {
+    await page.click('#stRunAll');
+    await page.waitForFunction(() => /Hotovo/.test(document.getElementById('stStatus').textContent), null, { timeout: 240000 });
+    await page.evaluate(() => { const o = document.getElementById('stOnly'); if (o.checked) o.click(); document.querySelector('[data-cat="auth"]').scrollIntoView(); scrollBy(0, -90); });
+    await wait(page, 400);
+  });
   await page.goto(base + 'help.php?doc=dev'); await wait(page, 1000);
   await shot(page, 'a-dev-prirucka');
   await ctx.close();

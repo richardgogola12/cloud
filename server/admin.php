@@ -4,6 +4,7 @@ require_once __DIR__ . '/inc/mailer.php';
 $user = require_admin();
 require_once __DIR__ . '/inc/updater.php';
 require_once __DIR__ . '/inc/maintenance.php';
+require_once __DIR__ . '/inc/selftest.php';
 
 /* ---------------- AJAX: údržba (dávkové spracovanie) ---------------- */
 if (isset($_GET['ajax'])) {
@@ -17,6 +18,24 @@ if (isset($_GET['ajax'])) {
                 $hh = server_health();
                 json_out(['ok' => true, 'h' => $hh, 'uptime' => $hh['uptime'] ? fmt_uptime($hh['uptime']) : null,
                           'mem' => $hh['mem_total'] ? format_bytes($hh['mem_used']) . ' z ' . format_bytes($hh['mem_total']) : null]);
+            /* Test webu */
+            case 'selftest_env':
+                json_out(['ok' => true, 'results' => selftest_env()]);
+            case 'selftest_begin':
+                json_out(['ok' => true] + selftest_begin());
+            case 'selftest_end':
+                $n = selftest_cleanup((string)($_POST['run'] ?? ''));
+                json_out(['ok' => true, 'removed' => $n]);
+            case 'selftest_save':
+                $sum = json_decode((string)($_POST['summary'] ?? ''), true);
+                if (!is_array($sum)) throw new RuntimeException('Neplatné údaje.');
+                $keep = ['at' => date('Y-m-d H:i'), 'ok' => (int)($sum['ok'] ?? 0), 'warn' => (int)($sum['warn'] ?? 0), 'fail' => (int)($sum['fail'] ?? 0),
+                         'skip' => (int)($sum['skip'] ?? 0), 'info' => (int)($sum['info'] ?? 0), 'ms' => (int)($sum['ms'] ?? 0), 'by' => $user['name'],
+                         'cats' => array_slice(array_map(fn($x) => mb_substr((string)$x, 0, 40), (array)($sum['cats'] ?? [])), 0, 20),
+                         'problems' => array_slice(array_map(fn($p) => ['s' => ($p['s'] ?? '') === 'fail' ? 'fail' : 'warn', 'cat' => mb_substr((string)($p['cat'] ?? ''), 0, 60), 'name' => mb_substr((string)($p['name'] ?? ''), 0, 160), 'd' => mb_substr((string)($p['d'] ?? ''), 0, 300)], (array)($sum['problems'] ?? [])), 0, 60)];
+                setting_set('selftest_last', json_encode($keep, JSON_UNESCAPED_UNICODE));
+                log_action((int)$user['id'], 'selftest', "{$keep['ok']} OK, {$keep['warn']} upozornení, {$keep['fail']} chýb");
+                json_out(['ok' => true]);
             case 'encrypt':
                 if (!crypto_enabled()) throw new RuntimeException('Šifrovanie je vypnuté.');
                 $r = maint_encrypt_batch();
@@ -388,13 +407,14 @@ $allUsers = q("SELECT id, name, email FROM $U ORDER BY name")->fetchAll();
 $smtp = smtp_conf();
 [$dqVal, $dqUnit] = quota_split((int)setting('default_quota', cfg('default_quota')));
 
-$title = 'Administrácia';
-$active = 'admin';
+$title = $tab === 'test' ? 'Test webu' : 'Administrácia';
+$active = $tab === 'test' ? 'admin-test' : 'admin';
 $scripts = ['assets/js/admin.js'];
 if ($tab === 'dashboard' && count($hist) >= 2) $scripts[] = 'assets/js/admin-chart.js';
 if ($tab === 'maintenance') $scripts[] = 'assets/js/admin-maint.js';
+if ($tab === 'test') $scripts[] = 'assets/js/admin-test.js';
 require __DIR__ . '/inc/views/layout_start.php';
-$tabs = ['dashboard' => ['bi-speedometer2', 'Prehľad'], 'users' => ['bi-people', 'Používatelia'], 'settings' => ['bi-sliders', 'Nastavenia'], 'smtp' => ['bi-envelope', 'E-mail (SMTP)'], 'log' => ['bi-journal-text', 'Záznamy'], 'maintenance' => ['bi-shield-check', 'Údržba'], 'backup' => ['bi-cloud-upload', 'Zálohy'], 'update' => ['bi-cloud-arrow-down', 'Aktualizácia']];
+$tabs = ['dashboard' => ['bi-speedometer2', 'Prehľad'], 'users' => ['bi-people', 'Používatelia'], 'settings' => ['bi-sliders', 'Nastavenia'], 'smtp' => ['bi-envelope', 'E-mail (SMTP)'], 'log' => ['bi-journal-text', 'Záznamy'], 'maintenance' => ['bi-shield-check', 'Údržba'], 'backup' => ['bi-cloud-upload', 'Zálohy'], 'update' => ['bi-cloud-arrow-down', 'Aktualizácia'], 'test' => ['bi-clipboard2-pulse', 'Test']];
 ?>
 <div class="d-flex align-items-center mb-3 gap-2">
   <h1 class="h4 fw-bold mb-0 me-auto"><i class="bi bi-shield-lock me-2 text-primary"></i>Administrácia</h1>
@@ -952,6 +972,51 @@ Netreba <code>mysqldump</code> ani spúšťanie programov – funguje aj na bež
     <?php endif; ?>
   </div></div></div>
 </div>
+
+<?php elseif ($tab === 'test'):
+  $stLast = json_decode((string)setting('selftest_last', ''), true);
+?>
+<div class="card card-soft mb-3"><div class="card-body p-4">
+  <div class="d-flex flex-wrap align-items-start gap-3">
+    <div class="me-auto" style="max-width:720px">
+      <h2 class="h5 fw-bold mb-2"><i class="bi bi-clipboard2-pulse me-2 text-primary"></i>Test webu</h2>
+      <p class="small text-body-secondary mb-0">Otestuje server, databázu, úložisko, <b>bezpečnosť</b> (citlivé súbory, hlavičky, prihlásenie, oprávnenia, útoky XSS, SQL injection, CSRF)
+        a všetky funkcie (súbory, verzie, kôš, zdieľanie, verejné odkazy, aplikácie, sieťový disk). Testy idú skutočnými požiadavkami cez web – presne tak, ako ich robí používateľ.
+        Používajú <b>dočasné testovacie účty</b>, ktoré sa po teste aj so súbormi zmažú. Tvoje súbory ani nastavenia sa nemenia.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-primary rounded-pill" id="stRunAll"><i class="bi bi-play-fill me-1"></i>Spustiť celý test</button>
+      <div class="dropdown">
+        <button class="btn btn-outline-secondary rounded-pill" data-bs-toggle="dropdown" id="stMore" disabled><i class="bi bi-download me-1"></i>Report</button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><button class="dropdown-item" id="stCopy"><i class="bi bi-clipboard me-2"></i>Kopírovať ako text</button></li>
+          <li><button class="dropdown-item" id="stDownload"><i class="bi bi-file-earmark-text me-2"></i>Stiahnuť report (.txt)</button></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div id="stSummary" class="st-summary mt-3<?= $stLast ? '' : ' d-none' ?>">
+    <?php if ($stLast): ?>
+    <span class="small text-body-secondary me-1">Posledný test <?= e(date('d.m.Y H:i', strtotime($stLast['at']))) ?> (<?= e($stLast['by'] ?? '') ?>):</span>
+    <span class="st-chip st-ok"><i class="bi bi-check-circle-fill"></i><?= (int)$stLast['ok'] ?> v poriadku</span>
+    <span class="st-chip st-warn"><i class="bi bi-exclamation-triangle-fill"></i><?= (int)$stLast['warn'] ?> upozornení</span>
+    <span class="st-chip st-fail"><i class="bi bi-x-circle-fill"></i><?= (int)$stLast['fail'] ?> chýb</span>
+    <?php endif; ?>
+  </div>
+  <?php if ($stLast && !empty($stLast['problems'])): ?>
+  <div class="small mt-2" id="stLastProblems">
+    <?php foreach (array_slice($stLast['problems'], 0, 8) as $p): ?>
+      <div class="text-truncate"><i class="bi <?= $p['s'] === 'fail' ? 'bi-x-circle-fill text-danger' : 'bi-exclamation-triangle-fill text-warning' ?> me-1"></i><b><?= e($p['name']) ?></b> <span class="text-body-secondary">· <?= e($p['cat']) ?></span></div>
+    <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+  <div class="progress mt-3 d-none" id="stProgress" style="height:6px"><div class="progress-bar" style="width:0"></div></div>
+  <div class="small text-body-secondary mt-2" id="stStatus"></div>
+  <div class="form-check form-switch mt-2 d-none" id="stOnlyWrap">
+    <input class="form-check-input" type="checkbox" id="stOnly"><label class="form-check-label small" for="stOnly">Zobraziť iba problémy</label>
+  </div>
+</div></div>
+<div id="stCats" class="st-cats" data-user="<?= e($user['name']) ?>"></div>
 
 <?php elseif ($tab === 'log'): ?>
 <form class="row g-2 mb-3" method="get">

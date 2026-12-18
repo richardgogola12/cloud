@@ -25,7 +25,7 @@ $navGroups = [
     ], false],
 ];
 $more = [['profile', 'profile.php', 'bi-person-gear', 'Môj účet']];
-if ($user['role'] === 'admin') $more[] = ['admin', 'admin.php', 'bi-shield-lock', 'Administrácia'];
+if ($user['role'] === 'admin') { $more[] = ['admin', 'admin.php', 'bi-shield-lock', 'Administrácia']; $more[] = ['admin-test', 'admin.php?tab=test', 'bi-clipboard2-pulse', 'Test webu']; }
 $inApp = is_android_app();
 if ($inApp) { // položky natívnej Android aplikácie
     $more[] = ['app-sync', 'cloudapp://sync', 'bi-arrow-repeat', 'Synchronizácia telefónu'];
@@ -44,7 +44,7 @@ require __DIR__ . '/head.php';
 <header class="app-topbar">
   <button class="btn btn-icon d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-label="Menu"><i class="bi bi-list"></i></button>
   <a href="<?= e(url('index.php')) ?>" class="brand"><span class="brand-logo"><i class="bi bi-cloud-fill"></i></span><span class="d-none d-sm-inline"><?= e(cfg('app_name')) ?></span></a>
-  <?php if (($active ?? '') !== 'admin' && ($active ?? '') !== 'profile'): ?>
+  <?php if (!in_array($active ?? '', ['admin', 'admin-test'], true) && ($active ?? '') !== 'profile'): ?>
   <form class="search-box" id="searchForm" role="search">
     <i class="bi bi-search search-ic"></i>
     <input type="text" id="searchInput" class="form-control" placeholder="Hľadať v disku" autocomplete="off" enterkeyhint="search" aria-label="Hľadať v disku">
@@ -90,7 +90,7 @@ require __DIR__ . '/head.php';
       <li><a class="dropdown-item" href="<?= e(url('profile.php')) ?>"><i class="bi bi-person-gear me-2"></i>Môj účet</a></li>
       <li><a class="dropdown-item" href="#" data-appearance onclick="if (window.cloudAppearance) cloudAppearance(); return false;"><i class="bi bi-palette me-2"></i>Vzhľad a ovládanie</a></li>
       <li class="kbd-menu"><a class="dropdown-item" href="#" onclick="if (window.cloudShortcuts) cloudShortcuts(); return false;"><i class="bi bi-keyboard me-2"></i><span class="d-none d-lg-inline">Klávesové skratky a gestá</span><span class="d-lg-none">Gestá a skratky</span> <span class="kbd-hint d-none d-lg-inline">?</span></a></li>
-      <?php if ($user['role'] === 'admin'): ?><li><a class="dropdown-item" href="<?= e(url('admin.php')) ?>"><i class="bi bi-shield-lock me-2"></i>Administrácia</a></li><?php endif; ?>
+      <?php if ($user['role'] === 'admin'): ?><li><a class="dropdown-item" href="<?= e(url('admin.php')) ?>"><i class="bi bi-shield-lock me-2"></i>Administrácia</a></li><li><a class="dropdown-item" href="<?= e(url('admin.php?tab=test')) ?>"><i class="bi bi-clipboard2-pulse me-2"></i>Test webu</a></li><?php endif; ?>
       <li><hr class="dropdown-divider"></li>
       <?php if ($inApp): ?>
       <li><a class="dropdown-item text-danger" href="cloudapp://logout"><i class="bi bi-box-arrow-right me-2"></i>Odhlásiť sa</a></li>

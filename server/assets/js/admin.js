@@ -53,3 +53,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 });
+
+/* aktívna záložka administrácie viditeľná aj na úzkej obrazovke (záložky sa posúvajú do strany) */
+(() => {
+  const a = document.querySelector('.admin-tabs .nav-link.active');
+  if (a) { const ul = a.closest('.admin-tabs'); const r = a.getBoundingClientRect(), u = ul.getBoundingClientRect(); ul.scrollLeft += r.left - u.left - (u.width - r.width) / 2; }
+})();

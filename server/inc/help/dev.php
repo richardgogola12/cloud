@@ -120,6 +120,31 @@ odhlásenie zo všetkých zariadení, aktivita a zmazanie používateľa so vše
   <li><b>Hľadanie v obsahu</b> – index textu dokumentov (<code>cloud_file_text</code>, FULLTEXT); dopĺňa sa na pozadí.</li>
   <li><b>Kontrola integrity</b> – súbory v DB bez dát na disku a „siroty“ na disku bez záznamu v DB (môžeš ich zmazať).</li>
 </ul>
+<h3 id="test-webu">Test webu</h3>
+<?= fig('a-test', 'Administrácia → Test: výsledky po kategóriách s návodom na opravu.') ?>
+<p><b>Administrácia → Test</b> (aj v menu <b>Nastavenia → Test webu</b>) otestuje celý web jedným tlačidlom – za pár sekúnd až desiatok sekúnd podľa servera.
+Každú kategóriu môžeš spustiť aj samostatne. Pri každom upozornení a chybe je <b>návod na opravu</b>; prepínač <b>Zobraziť iba problémy</b> skryje všetko v poriadku.
+Výsledok si skopíruješ alebo stiahneš ako textový <b>report</b>; posledný výsledok (dátum, počty, zoznam problémov) ostane na serveri a zobrazí sa pri ďalšom otvorení.</p>
+<table class="table table-sm">
+  <tr><th>Kategória</th><th>Čo overí</th></tr>
+  <tr><td>Server a PHP</td><td>verzia PHP, rozšírenia, <code>display_errors</code>, <code>expose_php</code>, <code>allow_url_include</code>, limity nahrávania a pamäte, OPcache, ffmpeg/HEIC/pdftotext, formáty GD</td></tr>
+  <tr><td>Databáza</td><td>pripojenie a odozva, verzia štruktúry, všetky tabuľky, InnoDB, utf8mb4, čas DB vs. PHP, heslá iba ako bcrypt/argon2, súbory bez vlastníka</td></tr>
+  <tr><td>Úložisko a šifrovanie</td><td>zápis, dočasné súbory, voľné miesto, ochrana úložiska pred stiahnutím cez web, šifrovanie, práva súborov <code>config.php</code>, kľúča a relácií</td></tr>
+  <tr><td>Bezpečnosť – nastavenia</td><td>HTTPS, príznaky cookie (HttpOnly, SameSite, Secure), strict mode relácií, inštalátor, zabudnuté súbory (phpinfo, .env, zálohy configu), 2FA administrátorov, registrácia, <b>blokovanie hádania hesiel</b> (overí sa s vymyslenou IP), neúspešné prihlásenia, IP za proxy</td></tr>
+  <tr><td>Bezpečnosť – citlivé súbory a hlavičky</td><td>pokusy stiahnuť cez web <code>config.php</code>, <code>secret.key.php</code>, <code>.git</code>, <code>.env</code>, zdrojáky v <code>inc/</code>, výpisy priečinkov, skúšobný súbor z úložiska, inštalátor; hlavičky X-Frame-Options, nosniff, Referrer-Policy, CSP, HSTS, verzie servera; cookie nečitateľná z JavaScriptu</td></tr>
+  <tr><td>Prihlásenie a oprávnenia</td><td>správne/zlé heslo, rovnaká odpoveď pre neexistujúci e-mail, neaktívny účet, 2FA bez kódu a so zlým kódom, odhlásenie zruší token, vymyslený token, API/sťahovanie/administrácia bez prihlásenia, bežný používateľ v administrácii (403), <b>CSRF</b> (bez tokenu, falošný token), zmeny iba cez POST</td></tr>
+  <tr><td>Útoky</td><td><b>SQL injection</b> vo vyhľadávaní a parametroch (aj časový útok SLEEP), <b>IDOR</b> – 10 akcií s cudzím súborom, <b>path traversal</b> (<code>../</code>), nahratý PHP skript sa nespustí, HTML/SVG sa neotvorí ako stránka, <b>XSS</b> v mene používateľa, extrémne názvy, viac dát ako ohlásené, obídenie kvóty</td></tr>
+  <tr><td>Súbory a zložky</td><td>zložky s diakritikou, nahrávanie po častiach a porovnanie bajt po bajte, Range, pokračovanie prerušeného nahrávania, premenovanie, presun, kópia, informácie, verzie a ochrana pred súbežnou úpravou, hviezdička, farba, štítky, hľadanie, aktivita, miniatúra, ZIP, kôš, zamknutá zložka</td></tr>
+  <tr><td>Zdieľanie a verejné odkazy</td><td>oddelenie používateľov, „iba na čítanie“ (nemôže meniť, mazať, nahrávať, zdieľať ďalej), „môže upravovať“, zrušenie zdieľania, verejný odkaz, odkaz s heslom (zlé heslo, súbor mimo zložky, ZIP), vypršaný a zrušený odkaz, odkaz na nahrávanie pre hostí</td></tr>
+  <tr><td>Aplikácie a sieťový disk</td><td>API Android/Windows, prihlásenie aplikácie do webu, WebDAV (zlé heslo, nahratie, stiahnutie, cudzí používateľ), manifest a service worker</td></tr>
+  <tr><td>Stránky webu</td><td>všetky stránky bez chýb PHP a s časom načítania; nič z cudzích serverov; knižnice v <code>assets/vendor</code></td></tr>
+  <tr><td>Rýchlosť</td><td>odozva API, rýchlosť nahrávania a sťahovania, kompresia, cache štýlov a skriptov</td></tr>
+  <tr><td>Prevádzka</td><td>SMTP, denná údržba, zálohy, nová verzia, čakajúce účty, upratanie po teste</td></tr>
+</table>
+<div class="note"><b>Ako to funguje:</b> kontroly servera robí <code>inc/selftest.php</code> (<code>admin.php?ajax=selftest_env</code>). Ostatné testy idú <b>skutočnými HTTP požiadavkami z prehliadača</b>
+(<code>assets/js/admin-test.js</code>) – takže overia aj nastavenie web servera, proxy či hostingu. Na to sa vytvoria 4 dočasné účty <code>selftest-…@cloud-selftest.invalid</code>
+(A, B s tokenom aplikácie, C neaktívny, D s 2FA, kvóta 8 MB). Na doménu <code>.invalid</code> sa e-maily neposielajú. Po teste sa účty zmažú aj so súbormi, odkazmi, záznamami a pokusmi
+o prihlásenie; ak test prerušíš (zavretá stránka), zvyšky staršie ako hodina zmaže ďalší test. Tvoje súbory sa nemenia – iba odomknutie skúšobného odkazu s heslom sa zapíše do tvojej relácie.</div>
 <h3>Aktualizácia</h3>
 <?= fig('a-aktualizacia', 'Aktualizácia servera a stav Android aplikácie.') ?>
 <p>Server si raz denne overí nové vydanie na GitHube a upozorní administrátorov. Tlačidlo <b>Aktualizovať</b> stiahne balík, overí ho, urobí zálohu
@@ -160,6 +185,8 @@ odhlásenie zo všetkých zariadení, aktivita a zmazanie používateľa so vše
   <li><b>Prístup k položkám</b> – vždy cez <code>folder_access()</code> / <code>file_access()</code> a <code>need($acc, 'view'|'edit'|'owner')</code>; zamknuté zložky stráži <code>lock_guard()</code> (výnimka <code>FolderLocked</code>) a <code>filter_locked()</code> v zoznamoch.</li>
   <li><b>Šifrovanie</b> – <code>crypto.php</code>: každý súbor má vlastný kľúč zašifrovaný hlavným kľúčom (envelope), AES-256-GCM po blokoch 64 KB s overením každého bloku – umožňuje čítanie od ľubovoľného miesta (video, Range).</li>
   <li><b>Nič v zariadení</b> – súbory, náhľady, miniatúry a avatary sa posielajú s <code>Cache-Control: private, no-store</code>; service worker drží iba súbory aplikácie.</li>
+  <li><b>Hlavičky</b> – každá stránka posiela <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: SAMEORIGIN</code>, <code>Referrer-Policy: same-origin</code>,
+    <code>Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'</code> a pri HTTPS <code>Strict-Transport-Security</code> (180 dní). Overíš ich v <a href="#test-webu">Teste webu</a>.</li>
   <li><b>Ochrana úložiska</b> – <code>.htaccess</code>/<code>web.config</code> v koreni aj v <code>storage/</code>; najlepšie je úložisko mimo webového priečinka.</li>
   <li><b>Dvojstupňové overenie</b> – <code>inc/totp.php</code> (RFC 6238, 6 číslic, 30 s, ±1 krok), kľúč zašifrovaný, záložné kódy ako hashe, kód sa nedá použiť dvakrát; neúspešné pokusy sa rátajú do ochrany pred hádaním hesla.</li>
   <li><b>Externé spojenia</b> – iba GitHub (aktualizácie), SMTP a voliteľne vzdialený disk zálohy (WebDAV). jsDelivr je len záloha, ak chýbajú súbory v <code>assets/vendor</code>.</li>
@@ -297,6 +324,7 @@ Používa to isté API ako Android (<code>app.php</code> + <code>api.php</code> 
 <ul>
   <li><b>tests.yml</b> – pri každom pushi: end-to-end testy na PHP 8.3 + MySQL 8.4, na PHP 8.2 + MariaDB 10.11 (ako Raspberry Pi), na <b>Windows</b> (PHP 8.3 + MySQL 8.4), snímky obrazovky v Playwright (mobil, veľký mobil, počítač) a Android lint. Snímky sa ukladajú do vetvy <code>screens</code>.</li>
   <li><b>Snímky príručky</b> – <code>help-demo.php</code> pripraví ukážkovú používateľku a <code>help-shots.mjs</code> nafotí obrazovky do <code>screens/help/</code>; tie sa (zmenšené do JPEG) kopírujú do <code>server/assets/help/</code>. Výrezy pre rýchly sprievodcu (<code>tour-0…10.jpg</code>) vytvorí <code>python3 tools/tour-images.py &lt;priečinok so snímkami&gt;</code>.</li>
+  <li><b>Test webu</b> – <code>tests/selftest.mjs</code> spustí v CI celý <a href="#test-webu">Test webu</a> z administrácie; funkčné a bezpečnostné kategórie (prihlásenie, útoky, súbory, zdieľanie, aplikácie, stránky) nesmú mať chybu.</li>
   <li><b>server.yml</b> – keď sa zmení <code>server/VERSION</code>, vytvorí vydanie <code>server-vX.Y.Z</code> s balíkom ZIP.</li>
   <li><b>android.yml</b> – zostaví podpísané APK a vydanie <code>android-vX.Y.Z</code>.</li>
   <li><b>windows.yml</b> – test plátna, zostavenie <code>Cloud.exe</code>, samotest proti serveru na Windows a vydanie <code>windows-vX.Y.Z</code>.</li>

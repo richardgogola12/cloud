@@ -110,6 +110,7 @@ class SmtpMailer {
 
 /** Odošle e-mail s jednotnou šablónou. Vráti true/false (chyby sa zapíšu do logu). */
 function send_mail(string $to, string $subject, string $title, string $bodyHtml, ?string $btnText = null, ?string $btnUrl = null, ?string &$error = null): bool {
+    if (str_ends_with(strtolower(trim($to)), '.invalid')) return true; // testovacie účty (Test webu) – doména .invalid neexistuje
     $app = e(cfg('app_name'));
     $btn = $btnText && $btnUrl
         ? '<p style="text-align:center;margin:28px 0"><a href="' . e($btnUrl) . '" style="background:#1a73e8;color:#fff;text-decoration:none;padding:12px 26px;border-radius:24px;font-weight:600;display:inline-block">' . e($btnText) . '</a></p>'
