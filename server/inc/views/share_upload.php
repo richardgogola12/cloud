@@ -1,3 +1,4 @@
+<?php if (!defined('APP_ROOT')) { http_response_code(404); exit; } // len cez include ?>
 <?php /* Nahrávanie cez verejný odkaz – použité v s.php ($base, $mode, $curId, csrf) */ ?>
 <div class="card-soft p-3 p-sm-4 mb-3 share-upload" id="shUp">
   <?php if ($mode === 'upload'): ?>

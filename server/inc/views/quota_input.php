@@ -1,3 +1,4 @@
+<?php if (!defined('APP_ROOT')) { http_response_code(404); exit; } // len cez include ?>
 <?php /** @var string $qName @var float $qVal @var string $qUnit @var bool $qUnl */ ?>
 <div class="quota-input" data-quota="<?= e($qName) ?>">
   <div class="input-group">

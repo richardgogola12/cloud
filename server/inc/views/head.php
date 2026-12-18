@@ -1,3 +1,4 @@
+<?php if (!defined('APP_ROOT')) { http_response_code(404); exit; } // len cez include ?>
 <?php $__ui = !empty($user['id']) ? ui_prefs($user) : [];
   $__acc = $__ui['accent'] ?? 'blue'; ?>
 <!doctype html>

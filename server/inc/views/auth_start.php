@@ -1,3 +1,4 @@
+<?php if (!defined('APP_ROOT')) { http_response_code(404); exit; } // len cez include ?>
 <?php require __DIR__ . '/head.php'; ?>
 <body class="auth-page">
 <script>try{Object.keys(localStorage).forEach(function(k){if(k.indexOf('cloud-lc-')===0)localStorage.removeItem(k)})}catch(e){}</script>

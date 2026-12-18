@@ -1,3 +1,4 @@
+<?php if (!defined('APP_ROOT')) { http_response_code(404); exit; } // len cez include ?>
 <?php
 /* Pomocné funkcie pre ponuky editorov (gmenu.js) – tabuľky aj dokumenty. */
 /** položka ponuky */

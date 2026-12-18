@@ -1,3 +1,4 @@
+<?php if (!defined('APP_ROOT')) { http_response_code(404); exit; } // len cez include ?>
 <?php /* Používateľská príručka – obsah. Snímky: assets/help/*.jpg (vytvárajú sa automaticky v testoch: tests/help-shots.mjs). */ ?>
 <p class="lead"><?= $app ?> je tvoj súkromný disk na internete – podobný Google Disku. Súbory, fotky a dokumenty máš na jednom mieste,
 dostupné z počítača, tabletu aj mobilu. Táto príručka popisuje všetky funkcie, od úplných základov až po pokročilé triky.</p>

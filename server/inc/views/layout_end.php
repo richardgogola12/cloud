@@ -1,3 +1,4 @@
+<?php if (!defined('APP_ROOT')) { http_response_code(404); exit; } // len cez include ?>
   </main>
 </div>
 <nav class="bnav" id="bnav" aria-label="Rýchla navigácia">

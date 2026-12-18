@@ -1,3 +1,4 @@
+<?php if (!defined('APP_ROOT')) { http_response_code(404); exit; } // len cez include ?>
 <?php
 /** @var array $user  @var string $active  @var string $title */
 $used  = used_space((int)$user['id']);

@@ -1,3 +1,4 @@
+<?php if (!defined('APP_ROOT')) { http_response_code(404); exit; } // len cez include ?>
 <?php /* Vývojárska príručka – iba pre administrátorov. */ ?>
 <p class="lead">Táto príručka je pre administrátora a vývojára: ako je <?= $app ?> postavený, ako ho nainštalovať na Raspberry Pi,
 Linux, Docker aj Windows, ako ho spravovať, zálohovať, aktualizovať a ako do neho pridávať nové funkcie.</p>

@@ -1,3 +1,4 @@
+<?php if (!defined('APP_ROOT')) { http_response_code(404); exit; } // len cez include ?>
     </div>
   </div>
   <p class="text-center small text-body-secondary mt-4">© <?= date('Y') ?> <?= e(cfg('app_name')) ?></p>
