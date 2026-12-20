@@ -40,7 +40,7 @@ kbd{font:12px "Segoe UI",sans-serif;border:1px solid var(--line);border-bottom-w
 .shot .ok{position:absolute;left:3px;bottom:3px;color:#fff;background:#1f9d55;border-radius:50%;width:16px;height:16px;font-size:10px;display:flex;align-items:center;justify-content:center}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#111827;color:#fff;padding:8px 14px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.25);z-index:9;max-width:80%}
 .toast.err{background:#b42318}
-@media (max-width:1280px){.grp.right span{display:none}.w input{width:64px}.bar{gap:4px 8px}}
+@media (max-width:1280px){.grp.right>button>span{display:none}#folderBtn{max-width:170px}.w input{width:64px}.bar{gap:4px 8px}}
 
 /* výber zložky s vyhľadávaním */
 #folder{display:none}
