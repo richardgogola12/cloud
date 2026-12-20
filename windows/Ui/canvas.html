@@ -36,7 +36,15 @@
   </div>
   <div class="grp right">
     <button id="snip" title="Nový výrez obrazovky (Ctrl+N)"><i class="bi bi-bounding-box"></i><span>Nový výrez</span></button>
-    <select id="folder" title="Zložka v Cloude"></select>
+    <select id="folder" title="Zložka v Cloude" tabindex="-1" aria-hidden="true"></select>
+    <div class="fpick" id="fpick" hidden>
+      <button id="folderBtn" title="Zložka v Cloude, kam sa nahrá (Ctrl+F – hľadať)" aria-haspopup="listbox"><i class="bi bi-folder2"></i><span id="folderLbl">Môj disk</span><i class="bi bi-chevron-down dd"></i></button>
+      <div class="fpop" id="fpop" hidden>
+        <div class="fsearch"><i class="bi bi-search"></i><input id="fq" type="search" placeholder="Hľadať zložku…" autocomplete="off" spellcheck="false"></div>
+        <ul id="flist" role="listbox"></ul>
+        <div class="fempty" id="fempty" hidden>Žiadna zložka sa nenašla.</div>
+      </div>
+    </div>
     <button id="upload" class="primary" title="Nahrať do Cloudu (Ctrl+U)"><i class="bi bi-cloud-arrow-up"></i><span>Nahrať</span></button>
     <button id="copy" title="Kopírovať do schránky (Ctrl+C)"><i class="bi bi-clipboard"></i><span>Kopírovať</span></button>
     <button id="save" title="Uložiť ako… (Ctrl+S)"><i class="bi bi-download"></i></button>

@@ -41,3 +41,25 @@ kbd{font:12px "Segoe UI",sans-serif;border:1px solid var(--line);border-bottom-w
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#111827;color:#fff;padding:8px 14px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.25);z-index:9;max-width:80%}
 .toast.err{background:#b42318}
 @media (max-width:1280px){.grp.right span{display:none}.w input{width:64px}.bar{gap:4px 8px}}
+
+/* výber zložky s vyhľadávaním */
+#folder{display:none}
+.fpick{position:relative}
+#folderBtn{border-color:var(--line);max-width:260px;padding:0 8px 0 10px;gap:7px}
+#folderBtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#folderBtn .dd{font-size:12px;color:var(--mute)}
+#folderBtn.open{border-color:var(--acc);background:var(--sel)}
+.fpop{position:absolute;right:0;top:40px;z-index:20;width:360px;max-width:calc(100vw - 20px);background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.22);overflow:hidden;display:flex;flex-direction:column}
+.fsearch{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);color:var(--mute)}
+.fsearch input{flex:1;font:inherit;color:var(--ink);background:transparent;border:0;outline:0;height:28px;user-select:text}
+#flist{list-style:none;margin:0;padding:4px;max-height:min(380px,calc(100vh - 140px));overflow-y:auto}
+#flist li{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:8px;cursor:pointer}
+#flist li i{color:var(--mute);font-size:16px;flex:0 0 auto}
+#flist li .t{min-width:0;flex:1}
+#flist li .n{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#flist li .p{display:block;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#flist li.act{background:var(--hover)}
+#flist li.cur{color:var(--acc)}
+#flist li.cur i{color:var(--acc)}
+#flist mark{background:rgba(250,204,21,.45);color:inherit;border-radius:2px;padding:0}
+.fempty{padding:16px;text-align:center;color:var(--mute)}

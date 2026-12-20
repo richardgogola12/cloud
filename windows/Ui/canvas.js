@@ -397,6 +397,7 @@
     else if (e.ctrlKey && k === 'c') { e.preventDefault(); doCopy(); }
     else if (e.ctrlKey && k === 's') { e.preventDefault(); doSave(); }
     else if (e.ctrlKey && k === 'n') { e.preventDefault(); if (host) post({ type: 'snip' }); }
+    else if (e.ctrlKey && k === 'f') { e.preventDefault(); if (!$('fpick').hidden) fOpen(true); }
     else if (e.ctrlKey && k === 'u') { e.preventDefault(); if (!$('upload').disabled) doUpload(); }
     else if (e.ctrlKey && (k === '+' || k === '=')) { e.preventDefault(); zoomAt(1.2, stage.clientWidth / 2, stage.clientHeight / 2); }
     else if (e.ctrlKey && k === '-') { e.preventDefault(); zoomAt(1 / 1.2, stage.clientWidth / 2, stage.clientHeight / 2); }
@@ -419,11 +420,75 @@
 
   // ---------- API pre hostiteľa ----------
   window.canvasLoad = (dataUrl, name) => addShot(dataUrl, name);
+  // ---------- výber zložky s vyhľadávaním ----------
+  const fp = { list: [], shown: [], act: 0 };
+  const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const fesc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fparts = (path) => { const a = String(path).split(/\s*\/\s*/).filter(Boolean); return { name: a.pop() || path, parent: a.join(' / ') }; };
+  // zvýrazní hľadané slová (bez ohľadu na diakritiku a veľké písmená)
+  function fmark(text, words) {
+    if (!words.length) return fesc(text);
+    const f = fold(text), hit = new Array(text.length).fill(false);
+    for (const w of words) { let i = f.indexOf(w); while (i >= 0) { for (let k = i; k < i + w.length; k++) hit[k] = true; i = f.indexOf(w, i + w.length); } }
+    let out = '', on = false;
+    for (let i = 0; i < text.length; i++) { if (hit[i] !== on) { out += hit[i] ? '<mark>' : '</mark>'; on = hit[i]; } out += fesc(text[i]); }
+    return out + (on ? '</mark>' : '');
+  }
+  function fRender() {
+    const q = fold($('fq').value).trim(), words = q.split(/\s+/).filter(Boolean);
+    const cur = $('folder').value;
+    fp.shown = fp.list.filter((f) => words.every((w) => fold(f.path).includes(w)));
+    // pri hľadaní najprv zložky, ktorých vlastný názov sedí
+    if (words.length) fp.shown.sort((a, b) => (words.every((w) => fold(fparts(b.path).name).includes(w)) ? 1 : 0) - (words.every((w) => fold(fparts(a.path).name).includes(w)) ? 1 : 0));
+    fp.act = Math.max(0, Math.min(fp.act, fp.shown.length - 1));
+    $('flist').innerHTML = fp.shown.map((f, i) => {
+      const p = fparts(f.path), isCur = String(f.id) === cur;
+      return `<li role="option" data-i="${i}" class="${i === fp.act ? 'act' : ''}${isCur ? ' cur' : ''}" aria-selected="${isCur}">
+        <i class="bi ${isCur ? 'bi-check2' : (String(f.id) === '0' ? 'bi-hdd' : 'bi-folder2')}"></i>
+        <span class="t"><span class="n">${fmark(p.name, words)}</span>${p.parent ? `<span class="p">${fmark(p.parent, words)}</span>` : ''}</span></li>`;
+    }).join('');
+    $('fempty').hidden = fp.shown.length > 0;
+    const a = $('flist').querySelector('.act'); if (a) a.scrollIntoView({ block: 'nearest' });
+  }
+  function fOpen(on) {
+    $('fpop').hidden = !on; $('folderBtn').classList.toggle('open', on);
+    if (on) {
+      $('fq').value = '';
+      fp.act = Math.max(0, fp.list.findIndex((f) => String(f.id) === $('folder').value));
+      fRender(); $('fq').focus();
+    }
+  }
+  function fPick(f) {
+    if (!f) return;
+    $('folder').value = String(f.id); fLabel(); fOpen(false); $('folderBtn').focus();
+    $('folder').dispatchEvent(new Event('change'));
+  }
+  function fLabel() {
+    const f = fp.list.find((x) => String(x.id) === $('folder').value);
+    $('folderLbl').textContent = f ? fparts(f.path).name : 'Môj disk';
+    $('folderBtn').title = (f ? f.path : 'Môj disk') + ' – zložka v Cloude, kam sa nahrá (Ctrl+F – hľadať)';
+  }
+  $('folderBtn').addEventListener('click', () => fOpen($('fpop').hidden));
+  $('fq').addEventListener('input', () => { fp.act = 0; fRender(); });
+  $('fq').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); fp.act = (fp.act + (e.key === 'ArrowDown' ? 1 : -1) + fp.shown.length) % Math.max(1, fp.shown.length); fRender(); }
+    else if (e.key === 'Enter') { e.preventDefault(); fPick(fp.shown[fp.act]); }
+    else if (e.key === 'Escape') { e.preventDefault(); fOpen(false); $('folderBtn').focus(); }
+    e.stopPropagation();
+  });
+  $('flist').addEventListener('mousedown', (e) => { const li = e.target.closest('li'); if (li) { e.preventDefault(); fPick(fp.shown[+li.dataset.i]); } });
+  $('flist').addEventListener('mousemove', (e) => { const li = e.target.closest('li'); if (li && +li.dataset.i !== fp.act) { fp.act = +li.dataset.i; $('flist').querySelectorAll('li').forEach((x, i) => x.classList.toggle('act', i === fp.act)); } });
+  document.addEventListener('mousedown', (e) => { if (!$('fpop').hidden && !e.target.closest('#fpick')) fOpen(false); });
+  window.addEventListener('blur', () => fOpen(false));
+
   window.canvasFolders = (list, selected) => {
     const sel = $('folder'); sel.innerHTML = '';
-    (list || []).forEach((f) => { const o = document.createElement('option'); o.value = f.id; o.textContent = f.path; sel.appendChild(o); });
+    fp.list = (list || []).map((f) => ({ id: f.id, path: f.path }));
+    fp.list.forEach((f) => { const o = document.createElement('option'); o.value = f.id; o.textContent = f.path; sel.appendChild(o); });
     if (selected != null) sel.value = String(selected);
-    sel.hidden = !(list && list.length);
+    $('fpick').hidden = !fp.list.length;
+    fLabel();
+    if (!$('fpop').hidden) fRender();
   };
   window.canvasResult = (r) => {
     ui();
@@ -443,7 +508,7 @@
     else if (m.type === 'shown') { if (m.newest && st.shots[0] && st.cur !== st.shots[0].id) select(st.shots[0].id); else refresh(); }
   });
 
-  $('folder').hidden = true;
+  $('fpick').hidden = true;
   setTool('arrow'); setColor(st.color); renderShots(); layout(); ui();
   post({ type: 'ready' });
 })();

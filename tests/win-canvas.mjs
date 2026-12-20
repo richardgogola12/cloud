@@ -55,5 +55,17 @@ if (out) await p.screenshot({ path: out + '/canvas.png' });
 // host bridge simulácia
 await p.evaluate(() => canvasFolders([{ id: 1, path: '/' }, { id: 7, path: '/Screenshoty' }], 7));
 ok((await p.inputValue('#folder')) === '7', 'zložky z hostiteľa');
+// výber zložky s vyhľadávaním (bez ohľadu na diakritiku)
+await p.evaluate(() => canvasFolders([{ id: 0, path: 'Môj disk' }, { id: 3, path: 'Môj disk / Dokumenty' }, { id: 7, path: 'Môj disk / Autoupload / Screenshoty' }, { id: 9, path: 'Môj disk / Hasiči / Súťaže 2026' }], 7));
+ok((await p.textContent('#folderLbl')) === 'Screenshoty', 'tlačidlo ukazuje zložku');
+await p.click('#folderBtn'); ok(await p.isVisible('#fq'), 'okno výberu sa otvorí');
+await p.fill('#fq', 'sutaze'); ok((await p.locator('#flist li').count()) === 1, 'hľadanie bez diakritiky');
+ok((await p.innerHTML('#flist li')).includes('<mark>'), 'zvýraznenie nájdeného');
+await p.keyboard.press('Enter');
+ok((await p.inputValue('#folder')) === '9' && !(await p.isVisible('#fq')), 'výber Enterom');
+await p.keyboard.press('Control+f'); await p.fill('#fq', 'dok');
+await p.locator('#flist li').first().click();
+ok((await p.inputValue('#folder')) === '3', 'výber kliknutím (Ctrl+F)');
+await p.keyboard.press('Control+f'); await p.keyboard.press('Escape'); ok(!(await p.isVisible('#fq')), 'Esc zavrie');
 ok(errs.length === 0, 'bez chýb v konzole ' + errs.join(' | '));
 await b.close();

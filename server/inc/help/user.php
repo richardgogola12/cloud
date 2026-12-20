@@ -643,7 +643,8 @@ Zachytí sa aj <kbd>Win</kbd>+<kbd>PrtScn</kbd> (súbor v zložke <i>Obrázky\Sn
 </table>
 <p><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> späť a znova, <kbd>Ctrl</kbd>+koliesko priblíženie, <kbd>0</kbd> prispôsobí oknu.
 Hotový obrázok <b>skopíruješ</b> (<kbd>Ctrl</kbd>+<kbd>C</kbd>), <b>uložíš</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>, PNG alebo JPG)
-alebo <b>nahráš do Cloudu</b> (<kbd>Ctrl</kbd>+<kbd>U</kbd>) do zložky vpravo hore. Dole je lišta posledných snímok – každá si pamätá svoje úpravy.
+alebo <b>nahráš do Cloudu</b> (<kbd>Ctrl</kbd>+<kbd>U</kbd>) do zložky vpravo hore. Zložku vyberieš kliknutím na jej názov – v okienku
+môžeš <b>hľadať</b> (stačí napísať časť názvu, aj bez diakritiky, napr. <i>sutaze</i>), šípkami sa posúvaš a <kbd>Enter</kbd> ju vyberie; okienko otvorí aj <kbd>Ctrl</kbd>+<kbd>F</kbd>. Dole je lišta posledných snímok – každá si pamätá svoje úpravy.
 Obrázok môžeš na plátno aj vložiť (<kbd>Ctrl</kbd>+<kbd>V</kbd>) alebo pretiahnuť.</p>
 <p>Aplikácia sa aktualizuje sama (ponúkne novú verziu pri hodinách); odinštaluješ ju v <b>Nastavenia Windows → Aplikácie</b>.
 Prihlásenie je uložené šifrovane pre tvoj účet vo Windows.</p>
