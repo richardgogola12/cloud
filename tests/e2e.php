@@ -861,6 +861,7 @@ $j = $tapi('folder_unlock', ['id' => $lk, 'password' => 'Rezim123']);
 $tk = (string)($j['ticket'] ?? '');
 ok(!empty($j['ok']) && preg_match('/^\d+\.\d+\.[a-f0-9]{32}$/', $tk), 'token: odomknutie vráti lístok', json_encode($j));
 $tc = new Client(); $tc->token = $app->token; // ako Windows aplikácia – bez cookies (relácia z odomknutia sa nepoužije)
+$tapi = fn(string $a, array $f, array $h = []) => $tc->req('POST', 'api.php?action=' . $a, ['form' => $f, 'headers' => array_merge(['Accept: application/json'], $h)])['json'] ?? [];
 ok(!empty($tapi('list', ['view' => 'folder', 'folder' => $lk], ['X-Cloud-Unlock: ' . $tk])['ok']), 'token: s lístkom je zložka odomknutá');
 ok(empty($tapi('list', ['view' => 'folder', 'folder' => $lk])['ok']), 'token: bez lístka zamknutá');
 ok(empty($tapi('list', ['view' => 'folder', 'folder' => $lk], ['X-Cloud-Unlock: ' . substr($tk, 0, -4) . 'abcd'])['ok']), 'token: falošný lístok neplatí');
