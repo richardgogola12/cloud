@@ -144,7 +144,9 @@ if (in_array($action, ['folder_unlock', 'folder_relock'], true)) {
         }
         folder_unlock_store($id);
         session_write_close();
-        json_out(['ok' => true, 'mode' => folder_lock_mode($id)]);
+        $out = ['ok' => true, 'mode' => folder_lock_mode($id)];
+        if (bearer_user()) $out['ticket'] = lock_app_ticket($uid, $id); // aplikácia s tokenom – lístok do hlavičky X-Cloud-Unlock
+        json_out($out);
     } catch (Throwable $ex) {
         session_write_close();
         json_out(['ok' => false, 'error' => $ex->getMessage()], 400);

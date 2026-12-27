@@ -421,6 +421,9 @@ ani v hľadaní, Fotkách či Nedávnych.</p>
 <?= fig('u-zamknuta', 'Zamknutá zložka čaká na heslo.') ?>
 <p>V aplikácii pre Android môžeš zložku odomykať <b>odtlačkom prsta</b> – po prvom zadaní hesla ti to aplikácia ponúkne.
 Zložku kedykoľvek hneď zamkneš cez <b>Zamknúť teraz</b> (v ponuke zložky alebo tlačidlom so zámkom hore). Heslo, režim alebo zrušenie zámku nájdeš v <b>Heslo zložky…</b>.</p>
+<p>V aplikácii pre <b>Windows</b> sa pri nahrávaní do zamknutej zložky (screenshot z plátna, súbory z panela, <i>Odoslať do</i>, automatické screenshoty)
+zobrazí okienko na <b>heslo zložky</b>. Po správnom hesle sa súbor hneď nahrá a aplikácia si odomknutie pamätá, kým ju nezavrieš
+(pri režime <i>vždy</i> najviac 30 minút). Pri zlom hesle sa opýta znova; po 5 zlých pokusoch treba 10 minút počkať.</p>
 <div class="tip">Zabudol si heslo zložky? V okne <b>Heslo zložky…</b> ho môžeš zmeniť zadaním <b>hesla k svojmu účtu</b>.</div>
 
 <?= h2('ucet', 'bi-person-gear', 'Môj účet') ?>

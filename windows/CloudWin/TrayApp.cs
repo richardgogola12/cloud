@@ -491,7 +491,8 @@ public class TrayApp : ApplicationContext
             {
                 size = new FileInfo(j.path).Length;
                 Activity.Begin(key, Path.GetFileName(j.path), where, size);
-                var res = await api.UploadFile(j.path, j.folder, j.rel, null, null, (d, t) => Activity.Progress(key, d, t), CancellationToken.None);
+                var res = await api.WithUnlock(() => api.UploadFile(j.path, j.folder, j.rel, null, null, (d, t) => Activity.Progress(key, d, t), CancellationToken.None),
+                                               (fid, fname, err) => LockPrompt.Ask(_ui, fname, err));
                 Activity.Add(new Activity.Item { Name = Path.GetFileName(j.path), Folder = where, FolderId = j.folder, Kind = res.Bool("versioned") ? "ver" : "up", Local = j.path, Size = size });
                 Log.Info($"Nahraté: {j.path} → {where}");
             }
@@ -603,7 +604,7 @@ public class TrayApp : ApplicationContext
             {
                 try
                 {
-                    await api.UploadBytes(png, name + ".png", folder);
+                    await api.WithUnlock(() => api.UploadBytes(png, name + ".png", folder), (fid, fname, err) => LockPrompt.Ask(_ui, fname, err));
                     Activity.Add(new Activity.Item { Name = name + ".png", Folder = where, FolderId = folder, Kind = "shot", Size = png.Length });
                 }
                 catch (Exception ex) { Log.Error("Screenshot sa nepodarilo nahrať: " + ex.Message); }

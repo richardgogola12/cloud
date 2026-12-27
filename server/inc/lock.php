@@ -35,7 +35,32 @@ function folder_unlocked(int $id): bool {
         // „po zatvorení“ a „vždy“: platí iba v tom istom otvorenom prehliadači / aplikácii
         if (folder_lock_mode($id) === 'logout' || ($_SESSION['folder_unlock_win'][$id] ?? '') === browser_win()) return true;
     }
+    if (in_array($id, lock_app_ids(), true)) return true; // aplikácia (Windows, Android) – podpísaný lístok v hlavičke
     return folder_lock_mode($id) === 'logout' && in_array($id, lock_cookie_ids(), true);
+}
+
+/* ---------- aplikácie s tokenom (bez cookies): podpísaný lístok v hlavičke X-Cloud-Unlock ----------
+ * Po zadaní hesla dostane aplikácia lístok „id.exp.podpis“ a posiela ho pri ďalších požiadavkách.
+ * Podpis závisí od hesla zložky – po zmene hesla alebo zrušení zámku lístok prestane platiť. */
+function lock_app_ttl(int $id): int {
+    return ['always' => LOCK_ALWAYS_TTL, 'close' => 12 * 3600, 'logout' => 30 * 86400][folder_lock_mode($id)] ?? 12 * 3600;
+}
+function lock_app_ticket(int $uid, int $id): string {
+    $exp = time() + lock_app_ttl($id);
+    return "$id.$exp." . lock_cookie_sig($uid, $id, $exp);
+}
+function lock_app_ids(): array {
+    static $ids = null;
+    if ($ids !== null) return $ids;
+    $ids = [];
+    $hdr = (string)($_SERVER['HTTP_X_CLOUD_UNLOCK'] ?? '');
+    if ($hdr === '' || !function_exists('bearer_user') || !($u = bearer_user())) return $ids;
+    foreach (array_slice(explode(',', $hdr), 0, 60) as $part) {
+        if (!preg_match('/^(\d+)\.(\d+)\.([a-f0-9]{32})$/', trim($part), $m)) continue;
+        [$id, $exp] = [(int)$m[1], (int)$m[2]];
+        if ($exp > time() && $exp <= time() + lock_app_ttl($id) + 60 && isset(folder_locks()[$id]) && hash_equals(lock_cookie_sig((int)$u['id'], $id, $exp), $m[3])) $ids[] = $id;
+    }
+    return $ids;
 }
 
 /* ---------- režim „až po odhlásení“: podpísaná cookie (prežije zatvorenie prehliadača, zmaže ju odhlásenie) ---------- */
@@ -133,6 +158,16 @@ function locked_subtrees(int $owner, array $ids): array {
 /** Overenie hesla zložky s ochranou proti hádaniu (5 pokusov / 10 min v relácii). */
 function folder_lock_verify(int $id, string $password): bool {
     $now = time();
+    // aplikácie bez cookies nemajú reláciu – pokusy sa počítajú v databáze (IP + zložka)
+    if (function_exists('bearer_user') && bearer_user()) {
+        $key = 'lock:' . $id;
+        $n = (int)q('SELECT COUNT(*) FROM ' . P . 'login_attempts WHERE ip = ? AND email = ? AND created_at > NOW() - INTERVAL 10 MINUTE', [client_ip(), $key])->fetchColumn();
+        if ($n >= 5) throw new RuntimeException('Príliš veľa nesprávnych pokusov. Skús to o 10 minút.');
+        $h = (string)q('SELECT lock_hash FROM ' . P . 'folders WHERE id = ?', [$id])->fetchColumn();
+        if ($h !== '' && password_verify($password, $h)) { q('DELETE FROM ' . P . 'login_attempts WHERE ip = ? AND email = ?', [client_ip(), $key]); return true; }
+        q('INSERT INTO ' . P . 'login_attempts (ip, email) VALUES (?, ?)', [client_ip(), $key]);
+        return false;
+    }
     $fails = array_filter((array)($_SESSION['lock_fail'] ?? []), fn($t) => $t > $now - 600);
     if (count($fails) >= 5) throw new RuntimeException('Príliš veľa nesprávnych pokusov. Skús to o 10 minút.');
     $h = (string)q('SELECT lock_hash FROM ' . P . 'folders WHERE id = ?', [$id])->fetchColumn();

@@ -391,6 +391,7 @@
   const KEYS = { v: 'select', p: 'pen', h: 'marker', a: 'arrow', l: 'line', r: 'rect', e: 'ellipse', t: 'text', n: 'step', b: 'blur', c: 'crop' };
   document.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+    if (!$('lockdlg').hidden) { if (e.key === 'Escape') lockCancel(); return; }
     const k = e.key.toLowerCase();
     if (e.ctrlKey && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (e.ctrlKey && k === 'y') { e.preventDefault(); redo(); }
@@ -491,12 +492,33 @@
     if (!$('fpop').hidden) fRender();
   };
   window.canvasResult = (r) => {
+    if (!$('lockdlg').hidden && (lock.id == null || lock.id === r.id)) lockShow(false);
     ui();
     const s = st.shots.find((x) => x.id === r.id);
     if (r.ok && r.op === 'upload' && s) { s.uploaded = true; renderShots(); }
     if (r.msg) toast(r.msg, !r.ok);
   };
   window.canvasToast = (m, err) => toast(m, err);
+
+  // ---------- heslo k zamknutej zložke (hostiteľ pošle „locked“, odpoveď „unlockpw“) ----------
+  const lock = { id: null };
+  function lockShow(on) { $('lockdlg').hidden = !on; $('lockform').classList.remove('busy'); $('lockok').disabled = false; if (!on) lock.id = null; }
+  window.canvasLocked = (m) => {
+    lock.id = m.id;
+    $('lockname').textContent = m.name || '';
+    $('lockerr').textContent = m.err || ''; $('lockerr').hidden = !m.err;
+    lockShow(true);
+    $('lockpw').value = ''; setTimeout(() => $('lockpw').focus(), 30);
+  };
+  $('lockform').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!$('lockpw').value) { $('lockpw').focus(); return; }
+    $('lockform').classList.add('busy'); $('lockok').disabled = true; $('lockerr').hidden = true;
+    post({ type: 'unlockpw', id: lock.id, password: $('lockpw').value });
+  });
+  const lockCancel = () => { post({ type: 'unlockpw', id: lock.id, cancel: true }); lockShow(false); };
+  $('lockcancel').onclick = lockCancel;
+  $('lockpw').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); lockCancel(); } e.stopPropagation(); });
   window.canvasState = () => ({ shots: st.shots.length, cur: st.cur, objs: shot() ? shot().objs.length : 0, tool: st.tool, w: shot() ? shot().base.width : 0, h: shot() ? shot().base.height : 0 });
   window.canvasExport = exportPng;
 
@@ -505,6 +527,7 @@
     if (m.type === 'image') addShot(m.data, m.name);
     else if (m.type === 'folders') window.canvasFolders(m.list, m.selected);
     else if (m.type === 'result') window.canvasResult(m);
+    else if (m.type === 'locked') window.canvasLocked(m);
     else if (m.type === 'shown') { if (m.newest && st.shots[0] && st.cur !== st.shots[0].id) select(st.shots[0].id); else refresh(); }
   });
 

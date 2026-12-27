@@ -68,6 +68,19 @@ await p.keyboard.press('Control+f'); await p.fill('#fq', 'dok');
 await p.locator('#flist li').first().click();
 ok((await p.inputValue('#folder')) === '3', 'výber kliknutím (Ctrl+F)');
 await p.keyboard.press('Control+f'); await p.keyboard.press('Escape'); ok(!(await p.isVisible('#fq')), 'Esc zavrie');
+// zamknutá zložka – heslo priamo na plátne (hostiteľa simuluje zachytenie postMessage)
+await p.evaluate(() => { window.__posted = []; window.chrome = window.chrome || {}; });
+await p.evaluate(() => canvasLocked({ id: 5, name: 'Trezor', err: '' })); await p.waitForTimeout(120);
+ok(await p.isVisible('#lockdlg') && (await p.textContent('#lockname')) === 'Trezor', 'okno s heslom pre zamknutú zložku');
+ok(await p.evaluate(() => document.activeElement.id === 'lockpw'), 'kurzor v poli hesla');
+await p.keyboard.press('Enter'); ok(await p.isVisible('#lockdlg'), 'prázdne heslo sa neodošle');
+await p.evaluate(() => canvasLocked({ id: 5, name: 'Trezor', err: 'Nesprávne heslo zložky.' }));
+ok((await p.textContent('#lockerr')) === 'Nesprávne heslo zložky.' && await p.isVisible('#lockerr'), 'chyba pri zlom hesle');
+await p.evaluate(() => canvasResult({ id: 5, op: 'upload', ok: true, msg: 'Nahraté do Cloudu' }));
+ok(!(await p.isVisible('#lockdlg')), 'po nahratí sa okno zavrie');
+await p.evaluate(() => canvasLocked({ id: 6, name: 'Trezor', err: '' })); await p.waitForTimeout(120);
+await p.keyboard.press('Escape'); ok(!(await p.isVisible('#lockdlg')), 'Esc zruší zadávanie hesla');
+if (out) { await p.evaluate(() => canvasLocked({ id: 7, name: 'Hasiči – súkromné', err: '' })); await p.waitForTimeout(120); await p.screenshot({ path: out + '/canvas-lock.png' }); await p.keyboard.press('Escape'); }
 // užšie okno (do 1280 px) – názvy zložiek musia ostať viditeľné
 await p.setViewportSize({ width: 1100, height: 700 });
 await p.click('#folderBtn');

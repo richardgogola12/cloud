@@ -291,6 +291,10 @@ Podporuje PROPFIND, PROPPATCH, HEAD, GET (Range), PUT, MKCOL, MOVE, COPY, DELETE
 <p>Priečinok <code>windows/</code>: C# .NET 8 WinForms + <b>WebView2</b>, jeden samostatný <code>Cloud.exe</code> (self-contained, single-file).
 Je to <b>klient v lište</b> ako Disk Google pre počítač – bez webového rozhrania v okne; web sa otvára v prehliadači.
 Používa to isté API ako Android (<code>app.php</code> + <code>api.php</code> s hlavičkou <code>X-Cloud-Token</code>, User-Agent <code>CloudWindows/&lt;verzia&gt;</code>).</p>
+<p><b>Zamknuté zložky v aplikáciách:</b> aplikácia s tokenom nemá reláciu (cookies), preto <code>folder_unlock</code> pri požiadavke s <code>X-Cloud-Token</code> vráti aj
+<code>ticket</code> (<code>id.exp.podpis</code>, HMAC z hlavného kľúča a hesla zložky). Aplikácia ho posiela v hlavičke <code>X-Cloud-Unlock</code> (viac lístkov oddelených čiarkou);
+platí 30 min (<i>vždy</i>), 12 h (<i>po zatvorení</i>) alebo 30 dní (<i>po odhlásení</i>) a zmenou hesla zložky prestane platiť. Zlé heslá sa pri tokene počítajú
+v <code>login_attempts</code> (IP + <code>lock:&lt;id&gt;</code>, 5 za 10 min). Odpoveď s <code>locked: {id, name}</code> Windows aplikácia rieši cez <code>Api.WithUnlock</code> – opýta sa na heslo a požiadavku zopakuje.</p>
 <ul>
   <li><b>Rozhranie</b> – HTML/JS v <code>windows/Ui</code> (vložené do .exe, rozbalí sa do <code>%LOCALAPPDATA%\Cloud\ui\&lt;verzia&gt;</code>, virtuálny host <code>https://app.cloud</code>):
     <code>app.html?view=panel|prefs|login</code> a <code>canvas.html</code>. Hostiteľ posiela <code>state</code> (účet, úložisko, stav synchronizácie, aktivita, upozornenia, zložky, nastavenia, denník),

@@ -58,6 +58,20 @@
   </div>
   <canvas id="cv" hidden></canvas>
   <textarea id="txt" class="txt" hidden spellcheck="false"></textarea>
+  <div class="lockdlg" id="lockdlg" hidden role="dialog" aria-modal="true" aria-labelledby="lockh">
+    <form class="lockbox" id="lockform" autocomplete="off">
+      <div class="lockico"><i class="bi bi-lock-fill"></i></div>
+      <h3 id="lockh">Zamknutá zložka</h3>
+      <p>Zložka „<b id="lockname"></b>“ je chránená heslom. Zadaj ho a screenshot sa do nej nahrá.</p>
+      <input id="lockpw" type="password" placeholder="Heslo zložky" autocomplete="off">
+      <div class="lockerr" id="lockerr" hidden></div>
+      <div class="lockbtns">
+        <button type="button" id="lockcancel">Zrušiť</button>
+        <button type="submit" class="primary" id="lockok"><i class="bi bi-unlock"></i><b>Odomknúť a nahrať</b></button>
+      </div>
+      <div class="locknote">Heslo si aplikácia pamätá, kým ju nezavrieš.</div>
+    </form>
+  </div>
   <div id="cropbar" class="cropbar" hidden><button id="cropok" class="primary"><i class="bi bi-check-lg"></i> Orezať</button><button id="cropno">Zrušiť</button></div>
 </main>
 <footer class="shots" id="shots"></footer>

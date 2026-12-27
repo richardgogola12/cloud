@@ -13,6 +13,9 @@ public class ApiException : IOException
 {
     public int Code { get; }
     public bool NeedCode { get; }
+    /// <summary>Zložka zamknutá heslom, kvôli ktorej server požiadavku odmietol (0 = nie je to zámok).</summary>
+    public int LockedId { get; init; }
+    public string LockedName { get; init; } = "";
     public ApiException(string msg, int code = 0, bool needCode = false) : base(msg) { Code = code; NeedCode = needCode; }
 }
 
@@ -102,7 +105,64 @@ public class Api
     {
         var r = new HttpRequestMessage(m, Url(path));
         if (!string.IsNullOrEmpty(Token)) r.Headers.Add("X-Cloud-Token", Token);
+        var t = Tickets();
+        if (t.Length > 0) r.Headers.TryAddWithoutValidation("X-Cloud-Unlock", t);
         return r;
+    }
+
+    // ---------- zložky zamknuté heslom ----------
+    // Po zadaní hesla server vráti podpísaný lístok; aplikácia ho posiela v hlavičke X-Cloud-Unlock (iba v pamäti – po ukončení aplikácie treba heslo znova).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string ticket, long exp)> _unlocks = new();
+    private string UnlockPrefix => Server + "|" + (Token ?? "").GetHashCode() + "|";
+    private string Tickets()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var pre = UnlockPrefix;
+        return string.Join(",", _unlocks.Where(kv => kv.Key.StartsWith(pre, StringComparison.Ordinal) && kv.Value.exp > now + 5).Select(kv => kv.Value.ticket).Take(40));
+    }
+    public bool IsUnlocked(int folderId) => _unlocks.TryGetValue(UnlockPrefix + folderId, out var v) && v.exp > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 5;
+    /// <summary>Odomkne zložku heslom (vyhodí ApiException pri zlom hesle).</summary>
+    public async Task Unlock(int folderId, string password)
+    {
+        var res = await Post("api.php?action=folder_unlock", ("id", folderId.ToString()), ("password", password ?? "")).ConfigureAwait(false);
+        var t = res.Str("ticket");
+        var parts = t.Split('.');
+        if (parts.Length != 3 || !long.TryParse(parts[1], out var exp)) throw new ApiException("Server nepodporuje odomknutie z aplikácie – aktualizuj Cloud na serveri.");
+        _unlocks[UnlockPrefix + folderId] = (t, exp);
+    }
+    public static void ForgetUnlocks() => _unlocks.Clear();
+    /// <summary>Zamknutie zložky heslom (pre samotest).</summary>
+    public Task<JsonElement> LockFolder(int folderId, string password, string mode = "close") =>
+        Post("api.php?action=folder_lock", ("id", folderId.ToString()), ("op", "set"), ("new", password), ("mode", mode));
+    private static readonly SemaphoreSlim _askGate = new(1, 1);
+
+    /// <summary>
+    /// Spustí akciu; ak ju server odmietne kvôli zamknutej zložke, opýta sa na heslo (ask vráti heslo alebo null = zrušiť)
+    /// a po odomknutí ju zopakuje. Pri zlom hesle sa pýta znova s chybou.
+    /// </summary>
+    public async Task<T> WithUnlock<T>(Func<Task<T>> action, Func<int, string, string, Task<string>> ask)
+    {
+        for (var round = 0; ; round++)
+        {
+            try { return await action().ConfigureAwait(false); }
+            catch (ApiException ex) when (ex.LockedId > 0 && ask != null && round < 5)
+            {
+                await _askGate.WaitAsync().ConfigureAwait(false); // naraz iba jedno okno s heslom (napr. viac súborov do tej istej zložky)
+                try
+                {
+                if (round == 0 && IsUnlocked(ex.LockedId)) continue; // medzitým ju odomkla iná úloha
+                string err = null;
+                while (true)
+                {
+                    var pw = await ask(ex.LockedId, ex.LockedName, err).ConfigureAwait(false);
+                    if (pw == null) throw new ApiException("Zložka „" + ex.LockedName + "“ je zamknutá – nahrávanie zrušené.") { LockedId = ex.LockedId, LockedName = ex.LockedName };
+                    try { await Unlock(ex.LockedId, pw).ConfigureAwait(false); break; }
+                    catch (ApiException uex) when (uex.LockedId == 0 && uex.Code is >= 400 and < 500 or 0) { err = uex.Message; }
+                }
+                }
+                finally { _askGate.Release(); }
+            }
+        }
     }
 
     private static async Task<JsonElement> Exec(HttpRequestMessage req, CancellationToken ct = default)
@@ -128,7 +188,11 @@ public class Api
                 throw new ApiException($"Server vrátil neplatnú odpoveď (HTTP {(int)resp.StatusCode}{(hint != "" ? ": " + hint : "")}).", (int)resp.StatusCode);
             }
             if (!json.Bool("ok"))
-                throw new ApiException(json.Str("error", "Neznáma chyba servera"), (int)resp.StatusCode, json.Bool("need_code"));
+            {
+                var lk = json.TryGetProperty("locked", out var l) && l.ValueKind == JsonValueKind.Object ? l : default;
+                throw new ApiException(json.Str("error", "Neznáma chyba servera"), (int)resp.StatusCode, json.Bool("need_code"))
+                    { LockedId = lk.ValueKind == JsonValueKind.Object ? (int)lk.Long("id") : 0, LockedName = lk.ValueKind == JsonValueKind.Object ? lk.Str("name") : "" };
+            }
             return json;
         }
     }

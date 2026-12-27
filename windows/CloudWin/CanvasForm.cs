@@ -130,6 +130,21 @@ public class CanvasForm : Form
         Send(new { type = "shown", newest = false });
     }
 
+    private TaskCompletionSource<string> _pw;
+    /// <summary>Heslo k zamknutej zložke – okienko priamo na plátne (null = zrušené).</summary>
+    private Task<string> AskPassword(long shotId, string folderName, string err)
+    {
+        var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        BeginInvoke(() =>
+        {
+            _pw?.TrySetResult(null);
+            _pw = tcs;
+            if (!Visible) ShowFront();
+            Send(new { type = "locked", id = shotId, name = folderName, err = err ?? "" });
+        });
+        return tcs.Task;
+    }
+
     private void Send(object o)
     {
         try { _web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(o)); } catch (Exception ex) { Log.Error("Plátno: " + ex.Message); }
@@ -165,6 +180,9 @@ public class CanvasForm : Form
                     break;
                 case "snip":
                     SnipRequested?.Invoke();
+                    break;
+                case "unlockpw":
+                    { var p = _pw; _pw = null; p?.TrySetResult(m.Bool("cancel") ? null : m.Str("password")); }
                     break;
                 case "folder":
                     Settings.S.ShotsUploadFolder = (int)m.Long("folder");
@@ -205,7 +223,8 @@ public class CanvasForm : Form
                         if (api == null) { Result(id, "upload", false, "Najprv sa prihlás do Cloudu"); break; }
                         var png = Decode(m.Str("data"));
                         var folder = (int)m.Long("folder");
-                        var f = await Task.Run(() => api.UploadBytes(png, m.Str("name", "screenshot.png"), folder));
+                        // zamknutá zložka: plátno sa opýta na heslo, po odomknutí sa nahrávanie zopakuje
+                        var f = await Task.Run(() => api.WithUnlock(() => api.UploadBytes(png, m.Str("name", "screenshot.png"), folder), (fid, fname, err) => AskPassword(id, fname, err)));
                         Log.Info("Plátno: nahraté " + m.Str("name"));
                         Activity.Add(new Activity.Item { Name = m.Str("name"), Folder = FolderPath(folder), FolderId = folder, Kind = "shot", Size = png.Length });
                         Result(id, "upload", true, f.Bool("versioned") ? "Nahraté ako nová verzia" : "Nahraté do Cloudu");

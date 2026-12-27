@@ -141,6 +141,24 @@ public static class SelfTest
         var up = await api.UploadBytes(png, "plátno-test.png", root);
         Ok(up.Long("id") > 0, "nahratie upraveného screenshotu z pamäte");
 
+        // ---- zamknutá zložka: heslo, lístok, opakovanie nahrávania ----
+        var safe = await api.Mkdir(root, "Trezor");
+        await api.LockFolder(safe, "Tajne-123");
+        try { await api.UploadBytes(png, "do-trezoru.png", safe); Ok(false, "zamknutá zložka bez hesla"); }
+        catch (ApiException ex) { Ok(ex.LockedId == safe, "zamknutá zložka bez hesla → odmietnuté (" + ex.LockedName + ")"); }
+        var asked = new List<string>();
+        var answers = new Queue<string>(new[] { "zle-heslo", "Tajne-123" });
+        var upL = await api.WithUnlock(() => api.UploadBytes(png, "do-trezoru.png", safe), (fid, name, err) => { asked.Add(err ?? ""); return Task.FromResult(answers.Dequeue()); });
+        Ok(upL.Long("id") > 0 && asked.Count == 2 && asked[0] == "" && asked[1].Length > 0, "heslo: zlé → chyba a nová otázka, správne → nahraté");
+        Ok(api.IsUnlocked(safe), "odomknutie zapamätané");
+        var upL2 = await api.WithUnlock(() => api.UploadBytes(png, "do-trezoru-2.png", safe), (fid, name, err) => { asked.Add("znova"); return Task.FromResult<string>(null); });
+        Ok(upL2.Long("id") > 0 && asked.Count == 2, "ďalšie nahratie bez opätovného hesla");
+        try { await new Api(server, token).WithUnlock(() => new Api(server, token).UploadBytes(png, "x.png", safe), (a, b, c) => Task.FromResult<string>(null)); Ok(true, "zdieľané odomknutie pre rovnaký účet"); }
+        catch (ApiException) { Ok(false, "zdieľané odomknutie pre rovnaký účet"); }
+        Api.ForgetUnlocks();
+        try { await api.WithUnlock(() => api.UploadBytes(png, "zrusene.png", safe), (a, b, c) => Task.FromResult<string>(null)); Ok(false, "zrušenie hesla"); }
+        catch (ApiException ex) { Ok(ex.LockedId == safe, "zrušené zadanie hesla → nenahraté"); }
+
         // ---- upozornenia ----
         var n = await api.Notifications(0);
         Ok(n.Long("last") > 0, "upozornenia (posledné ID " + n.Long("last") + ")");

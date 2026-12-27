@@ -63,3 +63,19 @@ kbd{font:12px "Segoe UI",sans-serif;border:1px solid var(--line);border-bottom-w
 #flist li.cur i{color:var(--acc)}
 #flist mark{background:rgba(250,204,21,.45);color:inherit;border-radius:2px;padding:0}
 .fempty{padding:16px;text-align:center;color:var(--mute)}
+
+/* heslo k zamknutej zložke */
+.lockdlg{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(15,18,24,.45);backdrop-filter:blur(2px);user-select:text}
+.lockbox{width:min(380px,calc(100vw - 32px));background:var(--panel);border-radius:16px;box-shadow:0 18px 48px rgba(0,0,0,.35);padding:24px 24px 16px;text-align:center}
+.lockico{width:56px;height:56px;margin:0 auto 10px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--sel);color:var(--acc);font-size:26px}
+.lockbox h3{margin:0 0 6px;font-size:18px;font-weight:600}
+.lockbox p{margin:0 0 14px;color:var(--mute);overflow-wrap:anywhere}
+.lockbox p b{color:var(--ink);font-weight:600}
+#lockpw{width:100%;height:40px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:0 12px;outline:0}
+#lockpw:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--sel)}
+.lockerr{margin-top:8px;color:#d92d20;font-size:13px}
+.lockbtns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.lockbtns b{font-weight:600}
+.locknote{margin-top:12px;font-size:12px;color:var(--mute)}
+.lockbox.busy #lockok i{animation:lockspin 1s linear infinite}
+@keyframes lockspin{to{transform:rotate(360deg)}}
